@@ -9,6 +9,7 @@
 //   bridge_drain_512           512 parameter messages through the bridge in one block (a burst, e.g. a scene load)
 //   engine_afs_master_loop     engine_empty with the analog filter ACTIVE on MASTER through the loop (FILTER SEND
 //                              and the return present, DRIVE up): the slot's copies, drive and OVER meter (+3 k)
+//   engine_mute_latch          the transport running, every track armed each block, a latch at every pass end
 #include "bench/harness/Bench.h"
 
 #include "dsp/SampleBuffer.h"
@@ -193,6 +194,31 @@ BENCH(engine_afs_master_loop, 18000)
         e->process(io.io);
     state.run([&] {
         e->process(io.io);
+        bench::doNotOptimize(io.bufs[0][3]);
+    });
+}
+
+// Mute latch (freesp16): the transport running on a 4-step pattern (a pass every 690 blocks), every track re-armed
+// each block (mute / unmute in turn); the latch lands on the 16 mixer strips at each pass end. Over engine_empty: the
+// running transport and the arm checks.
+BENCH(engine_mute_latch, 16500)
+{
+    auto e = std::make_unique<Engine>();
+    e->prepare(engine::EngineConfig {});
+    engine::bridge::EngineBridge b(*e);
+    e->switcher().setPatternLength(0, 0, 4);
+    b.transport(engine::TransportCmd::Play);
+    Io io;
+    e->process(io.io);
+    int k = 0;
+    state.run([&] {
+        for (int t = 0; t < core::kTracks; ++t) // what ControlId::MuteArm does, without the bridge's queue
+            e->switcher().armMute(t, ((t + k) & 1) != 0 ? engine::seq::kMuteArmMute : engine::seq::kMuteArmUnmute);
+        ++k;
+        e->process(io.io);
+        engine::EngineEvent ev;
+        while (e->events().pop(ev))
+            bench::doNotOptimize(ev.value);
         bench::doNotOptimize(io.bufs[0][3]);
     });
 }

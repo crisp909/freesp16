@@ -121,3 +121,19 @@ TEST_CASE("surface in the app: SEQUENCE takes the step keys; HOME's step keys en
     r.tap(sp16::Control::Step3); // the screen's step editor, not the surface's
     CHECK(r.bus.project().scenes[0].patterns[0].cells[0][2].trig == model::Trig::Full);
 }
+
+TEST_CASE("surface in the app: the mute latch's MUTE + TRACK gesture shows MUTE LATCH in the status row")
+{
+    Rig r;
+    using View = gui::UiState::PadMuteView;
+    r.ev(Kind::Press, sp16::Control::PadModeMute);
+    r.ev(Kind::Press, sp16::Control::PadModeTrack);
+    r.frame();
+    CHECK(r.gui.shell().state().padMuteView == View::Latch);
+    r.tap(sp16::Control::Pad6);
+    r.ev(Kind::Release, sp16::Control::PadModeTrack, 0);
+    r.ev(Kind::Release, sp16::Control::PadModeMute, 0);
+    r.frame();
+    CHECK(r.bus.project().scenes[0].tracks[5].mute); // no engine: at once
+    CHECK(r.gui.shell().state().padMuteView == View::None);
+}

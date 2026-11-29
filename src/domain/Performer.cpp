@@ -2,7 +2,9 @@
 
 #include "edit/CommandBus.h"
 #include "edit/Commands.h"
+#include "engine/EngineEvent.h"
 #include "engine/bridge/EngineBridge.h"
+#include "engine/seq/ScenePatternSwitcher.h"
 #include "model/MusicTime.h"
 #include "model/Project.h"
 #include "model/RibbonLaw.h"
@@ -338,6 +340,83 @@ bool Performer::toggleSolo(int scene, int track)
 {
     const bool on = trackAt(bus_.project(), scene, track).solo;
     bus_.execute(setBool(ParamId::TrackSolo, scene, track, ! on));
+    return true;
+}
+
+bool Performer::armMutes(int scene, std::uint16_t picked)
+{
+    const auto& p = bus_.project();
+    const bool running = state_ == TransportState::Playing || state_ == TransportState::PreCount;
+    const bool hadArmed = muteArmed();
+    if (bridge_ == nullptr || ! running)
+    {
+        // Stopped: no pass to wait for — the picked tracks change now (one undo step).
+        if (hadArmed && bridge_ != nullptr)
+            bridge_->control(ControlId::MuteArm, static_cast<float>(engine::seq::kMuteArmCancelAll));
+        armMute_ = armUnmute_ = 0;
+        auto group = std::make_unique<edit::CommandGroup>("MUTE");
+        for (int t = 0; t < core::kTracks; ++t)
+            if ((picked >> t) & 1u)
+                group->add(setBool(ParamId::TrackMute, scene, t, ! trackAt(p, scene, t).mute));
+        if (group->empty())
+            return hadArmed;
+        bus_.execute(std::move(group));
+        return true;
+    }
+    std::uint16_t mute = 0, unmute = 0;
+    for (int t = 0; t < core::kTracks; ++t)
+        if ((picked >> t) & 1u)
+        {
+            const auto bit = static_cast<std::uint16_t>(1u << t);
+            // A track armed before keeps its action; a new one flips what it is now.
+            const bool toUnmute =
+                ((armMute_ | armUnmute_) & bit) != 0 ? (armUnmute_ & bit) != 0 : trackAt(p, scene, t).mute;
+            (toUnmute ? unmute : mute) |= bit;
+        }
+    const auto action = [](std::uint16_t m, std::uint16_t u, int t)
+    {
+        return ((m >> t) & 1u) != 0   ? engine::seq::kMuteArmMute
+               : ((u >> t) & 1u) != 0 ? engine::seq::kMuteArmUnmute
+                                      : engine::seq::kMuteArmNone;
+    };
+    for (int t = 0; t < core::kTracks; ++t)
+        if (const int a = action(mute, unmute, t); a != action(armMute_, armUnmute_, t))
+            bridge_->control(ControlId::MuteArm, static_cast<float>(a), false, t);
+    armMute_ = mute;
+    armUnmute_ = unmute;
+    if (hadArmed && ! muteArmed())
+        armCanceled_ = true;
+    return hadArmed || muteArmed();
+}
+
+bool Performer::onEngineEvent(const engine::EngineEvent& e)
+{
+    using Kind = engine::EngineEvent::Kind;
+    if (e.kind != Kind::MuteLatch)
+        return false;
+    if (e.origin == engine::EngineEvent::kLatchCanceled)
+    {
+        if (muteArmed())
+            armCanceled_ = true;
+        armMute_ = armUnmute_ = 0;
+        return true;
+    }
+    const auto muted = static_cast<std::uint16_t>(e.value), unmuted = e.unmuted;
+    armMute_ = static_cast<std::uint16_t>(armMute_ & ~(muted | unmuted)); // these landed
+    armUnmute_ = static_cast<std::uint16_t>(armUnmute_ & ~(muted | unmuted));
+    const int scene = e.scene >= 0 ? e.scene : currentScene();
+    const auto& p = bus_.project();
+    auto group = std::make_unique<edit::CommandGroup>("MUTE");
+    for (int t = 0; t < core::kTracks; ++t)
+    {
+        const auto bit = 1u << t;
+        if ((muted & bit) != 0 && ! trackAt(p, scene, t).mute)
+            group->add(setBool(ParamId::TrackMute, scene, t, true));
+        else if ((unmuted & bit) != 0 && trackAt(p, scene, t).mute)
+            group->add(setBool(ParamId::TrackMute, scene, t, false));
+    }
+    if (! group->empty())
+        bus_.execute(std::move(group));
     return true;
 }
 

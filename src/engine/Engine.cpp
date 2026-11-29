@@ -520,6 +520,16 @@ void Engine::stepTransport() noexcept
     const auto r = switcher_.process(ctx_, b.timing, transport_, mixer_, events_);
     if (r.sceneChanged)
         activateScene(b.timing.scene);
+    if (r.latched) // mute latch: the track mutes of the scene that plays from r.frame (the model follows the event)
+        for (int t = 0; t < kTracks; ++t)
+        {
+            const auto bit = 1u << t;
+            if (((r.latchedMute | r.latchedUnmute) & bit) == 0)
+                continue;
+            auto p = mixer_.strip(b.timing.scene, t);
+            p.mute = (r.latchedMute & bit) != 0;
+            mixer_.setStrip(b.timing.scene, t, p, r.frame);
+        }
 }
 
 void Engine::stepProducers() noexcept

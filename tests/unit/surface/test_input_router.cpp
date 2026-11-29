@@ -626,3 +626,61 @@ TEST_CASE("analog filter: ACTIVE and the pots go to the app's handler, not the s
     CHECK(f[sp16::Control::AfsActive].mode == surface::LampMode::On);
     CHECK(f[sp16::Control::AfsOver].mode == surface::LampMode::On);
 }
+
+TEST_CASE("mute latch: MUTE + TRACK picks pads without sound or solo; stopped, the release mutes at once", "[latch]")
+{
+    Rig r;
+    r.press(sp16::Control::PadModeMute);
+    r.press(sp16::Control::PadModeTrack);
+    CHECK(r.router.pads().latching());
+    CHECK(r.engine->router().padState().mode == engine::notes::PadMode::Play); // posted at the next drain
+    r.tap(sp16::Control::Pad3);
+    r.tap(sp16::Control::Pad5);
+    r.tap(sp16::Control::Pad5); // a tap again drops the pad
+    CHECK(r.router.pads().latchPicked() == (1u << 2));
+    CHECK(r.playedTracks().empty());
+    CHECK_FALSE(r.track(2).solo); // not the MUTE + pad solo chord
+    CHECK_FALSE(r.track(2).mute);
+    // Lamps: MUTE and TRACK blink fast, the picked pad blinks fast.
+    surface::LampFrame f;
+    r.router.lamps(f, {}, r.now);
+    CHECK(f[sp16::Control::PadModeMute].mode == surface::LampMode::BlinkFast);
+    CHECK(f[sp16::Control::PadModeTrack].mode == surface::LampMode::BlinkFast);
+    CHECK(f[sp16::Control::Pad3].mode == surface::LampMode::BlinkFast);
+    r.release(sp16::Control::PadModeTrack);
+    CHECK(r.router.pads().latching()); // MUTE still held
+    r.release(sp16::Control::PadModeMute);
+    CHECK_FALSE(r.router.pads().latching());
+    CHECK(r.track(2).mute); // stopped: at once
+    CHECK(r.router.pads().mode() == PadMode::Play); // the gesture is no mode change
+}
+
+TEST_CASE("mute latch: MUTE released first ends the gesture with TRACK; playing, the picked tracks are armed",
+          "[latch]")
+{
+    Rig r;
+    r.perf.play();
+    runBlocks(*r.engine, 20);
+    r.press(sp16::Control::PadModeMute);
+    r.press(sp16::Control::PadModeTrack);
+    r.tap(sp16::Control::Pad8);
+    r.release(sp16::Control::PadModeMute);
+    CHECK(r.router.pads().latching());
+    r.tap(sp16::Control::Pad9); // still picking while TRACK is held
+    r.release(sp16::Control::PadModeTrack);
+    CHECK_FALSE(r.router.pads().latching());
+    CHECK(r.perf.armedToMute() == ((1u << 7) | (1u << 8)));
+    CHECK_FALSE(r.track(7).mute); // waits for the pass end
+    surface::LampFrame f;
+    r.router.lamps(f, {}, r.now);
+    CHECK(f[sp16::Control::Pad8].mode == surface::LampMode::BlinkSlow);
+    CHECK(f[sp16::Control::Pad1].mode != surface::LampMode::BlinkSlow);
+    // A new gesture starts from the armed set: tapping pad 8 drops it.
+    r.press(sp16::Control::PadModeMute);
+    r.press(sp16::Control::PadModeTrack);
+    CHECK(r.router.pads().latchPicked() == ((1u << 7) | (1u << 8)));
+    r.tap(sp16::Control::Pad8);
+    r.release(sp16::Control::PadModeTrack);
+    r.release(sp16::Control::PadModeMute);
+    CHECK(r.perf.armedToMute() == (1u << 8));
+}

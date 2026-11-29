@@ -6,6 +6,8 @@
 // chips. Left of the indicators, while the pads are in MUTE mode, a MUTE badge (accent, the MIXER's MUTE colour)
 // followed by the tracks' MUTE MODE ("STOP SOUND", "STOP STEPS" or the split "SOUND 12 · STEPS 4"); while the MUTE key
 // is held, a SOLO badge (warn, the MIXER's SOLO colour).
+// The mute latch (freesp16): MUTE LATCH (accent) while its MUTE + TRACK gesture is open, MUTES ARMED (warn) until the
+// armed tracks change.
 #pragma once
 
 #include "gui/core/UiState.h"
