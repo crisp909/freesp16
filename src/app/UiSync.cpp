@@ -86,11 +86,16 @@ void supplyFeeds(gui::EngineFeeds& feeds, const engine::UiFeed& feed) noexcept
     gui::MeterSnapshot m;
     for (int t = 0; t < core::kTracks; ++t)
         for (int c = 0; c < 2; ++c)
+        {
             m.trackPeak[static_cast<std::size_t>(t)][static_cast<std::size_t>(c)] = feed.peak[t][c];
+            m.trackHold[static_cast<std::size_t>(t)][static_cast<std::size_t>(c)] = feed.peakHold[t][c];
+        }
     for (int c = 0; c < 2; ++c)
     {
         m.sendPeak[static_cast<std::size_t>(c)] = feed.peak[core::kTracks][c];
         m.masterPeak[static_cast<std::size_t>(c)] = feed.peak[core::kTracks + 1][c];
+        m.sendHold[static_cast<std::size_t>(c)] = feed.peakHold[core::kTracks][c];
+        m.masterHold[static_cast<std::size_t>(c)] = feed.peakHold[core::kTracks + 1][c];
     }
     gui::PlayheadSnapshot ph;
     ph.trackPosition = feed.position;

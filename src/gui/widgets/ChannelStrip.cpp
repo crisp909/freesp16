@@ -82,7 +82,12 @@ void ChannelStrip::draw(DrawList& dl, const UiContext& ctx, const ChannelStripMo
     mm.dim = dim || m.otherSolo;
     mm.markerOver = true;
     mm.topDb = kMeterTopDb;
-    Meter::drawBars(dl, ctx, x + (kW - kBarsW) / 2, kMeterTop, kMeterBottom, 10, mm);
+    Meter::drawBars(dl, ctx, x + (kW - kBarsW) / 2, m.showHold ? kMeterTopHold : kMeterTop, kMeterBottom, 10, mm);
+    if (m.showHold)
+    {
+        const auto rr = readoutRect(m.track);
+        Meter::peakReadout(dl, ctx, cx, rr.y + rr.h / 2 - 1, kW - 12, m.holdDb, dim);
+    }
 
     const auto chip = m.hasContent ? m.colour : m.colourDim;
     const float chipR = x + kW - 4;

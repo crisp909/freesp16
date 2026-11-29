@@ -9,6 +9,7 @@
 // number) at y 612 (the meter and chip follow the content bottom). States: selected (one 1.6 lpx track-colour outline
 // inside the strip), muted (bars, meter, chip 40 %, ✕ glyph on the chip), soloed, dimmed by another strip's solo, empty
 // (chip dim), MIDI (no send bar).
+// freesp16, MIXER: a peak readout row 268–288 between SOLO and the meter; the meter then starts at 292.
 #pragma once
 
 #include "gui/core/Layout.h"
@@ -36,6 +37,8 @@ struct ChannelStripModel
     std::uint32_t colour = 0; // pad colour (0xAARRGGBB)
     std::uint32_t colourDim = 0;
     std::string_view outAssign = "--";
+    bool showHold = false; // the peak readout above the meter (freesp16, MIXER): holdDb
+    float holdDb = -120.0f;
     Variant variant = Variant::Mixer;
 };
 
@@ -50,6 +53,8 @@ public:
     static constexpr float kMuteY = 204, kSoloY = 236, kToggleH = 28;
     static constexpr float kChipH = 20, kChipY = layout::contentBottom - kChipH;
     static constexpr float kMeterTop = 272, kMeterBottom = kChipY - 4;
+    static constexpr float kReadoutY = 268, kReadoutH = 20; // the peak readout row (freesp16, MIXER)
+    static constexpr float kMeterTopHold = kReadoutY + kReadoutH + 4; // the meter's top under it
     // The strip meter's top: the fader's full travel, volume 127 = ×2 (+6.02 dB), so every 0–127 step has its own y.
     static constexpr float kMeterTopDb = 6.0206f;
     static constexpr RectF rect(int track1Based) noexcept
@@ -58,7 +63,13 @@ public:
     }
     static constexpr RectF muteRect(int t) noexcept { return {rect(t).x, kMuteY, kW, kToggleH}; }
     static constexpr RectF soloRect(int t) noexcept { return {rect(t).x, kSoloY, kW, kToggleH}; }
-    static constexpr RectF meterRect(int t) noexcept { return {rect(t).x, kMeterTop, kW, kMeterBottom - kMeterTop}; }
+    static constexpr RectF meterRect(int t, bool hold = false) noexcept
+    {
+        const float top = hold ? kMeterTopHold : kMeterTop;
+        return {rect(t).x, top, kW, kMeterBottom - top};
+    }
+    // The peak readout row between SOLO and the meter (freesp16).
+    static constexpr RectF readoutRect(int t) noexcept { return {rect(t).x, kReadoutY, kW, kReadoutH}; }
 
     static void draw(DrawList&, const UiContext&, const ChannelStripModel&);
     // Read-only value bar (MiniBar) on a kRowH row of the strip at x centred on cy: the caption letter at x + 8, a

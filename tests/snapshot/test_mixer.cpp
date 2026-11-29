@@ -10,7 +10,10 @@
 
 #include <catch_amalgamated.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <string>
+#include <vector>
 
 TEST_CASE("snapshot.mixer: MIXER is v1's frame pixel for pixel", "[snapshot]")
 {
@@ -99,4 +102,27 @@ TEST_CASE("snapshot.mixer.busFx: the MASTER/SEND FX page", "[snapshot]")
     const auto d = fx.against("mixer_busFx");
     INFO("differing " << d.differing << " in [" << d.x0 << "," << d.y0 << " – " << d.x1 << "," << d.y1 << "]");
     CHECK(d.same());
+}
+
+TEST_CASE("snapshot.mixer: the peak readouts show the engine's held peaks (freesp16)", "[snapshot]")
+{
+    snapshot::ShellFixture fx;
+    REQUIRE(fx.shell->open("mixer"));
+    gui::MeterSnapshot m;
+    m.trackHold[0] = {0.5f, 0.25f};   // −6.0 dB (the louder channel)
+    m.trackHold[1] = {0.9f, 0.9f};    // −0.9 dB: warn
+    m.trackHold[2] = {1.2f, 1.0f};    // +1.6 dB: over 0 dBFS
+    m.masterHold = {0.1f, 0.1f};      // −20.0 dB
+    fx.shell->feeds().supply(m, gui::PlayheadSnapshot {});
+    const auto& dl = fx.settle();
+    std::vector<std::string> texts;
+    for (const auto& c : dl.commands())
+        if (c.op == gui::DrawCmd::Op::Text)
+            texts.emplace_back(dl.textOf(c));
+    const auto has = [&](std::string_view t) { return std::find(texts.begin(), texts.end(), t) != texts.end(); };
+    CHECK(has("-6.0"));
+    CHECK(has("-0.9"));
+    CHECK(has("+1.6"));
+    CHECK(has("-20.0"));
+    CHECK(has("-\xE2\x88\x9E")); // the silent tracks and SEND
 }

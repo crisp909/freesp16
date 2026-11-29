@@ -41,6 +41,7 @@
 #include "engine/midi_rt/MidiStage.h"
 #include "engine/mix/Mixer.h"
 #include "engine/mix/OutputRouterStage.h"
+#include "engine/mix/PeakHold.h"
 #include "engine/mix/TrackSlot.h"
 #include "engine/mod/LfoStage.h"
 #include "engine/mod/ModMatrix.h"
@@ -122,6 +123,9 @@ struct EngineConfig
 struct UiFeed
 {
     float peak[mix::kMeters][2] {};
+    // MIXER's peak readouts (freesp16, mix::PeakHold): the recent peak per meter, linear — held 2 s, then falling
+    // 20 dB/s.
+    float peakHold[mix::kMeters][2] {};
     std::uint32_t clip = 0;
     std::array<float, kTracks> position {}; // play position 0–1 of each track's sample voice, −1 idle
     std::int64_t renderHeardNs = 0;         // when the rendered PPQ reaches the output
@@ -293,6 +297,8 @@ private:
     void publishFeed() noexcept;    // end of every process()
     base::rt::SeqLock<UiFeed> feed_ {};
     UiFeed feedAcc_ {};
+    mix::PeakHold peakHold_ {};
+    int feedFrames_ = 0; // frames accumulated into feedAcc_ since the last publish
     std::unique_ptr<core::capture::CaptureRing> inputTap_;
     std::atomic<int> inputTapUsers_ {0};
     std::atomic<int> inputTapSource_ {0}; // LINE IN

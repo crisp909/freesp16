@@ -112,8 +112,43 @@ void Meter::drawBusPair(DrawList& dl, const UiContext& ctx, std::string_view lef
         dl.text(cx, y, Align::Centre, TextStyleId::Caption, ctx.palette.text2, cols[i].caption);
         auto m = cols[i].m;
         m.markerOver = true;
-        drawBars(dl, ctx, cx - 9, kBusTop, kBusBottom, 10, m);
+        drawBars(dl, ctx, cx - 9, m.showHold ? kBusTopHold : kBusTop, kBusBottom, 10, m);
+        if (m.showHold)
+        {
+            const auto r = busReadoutRect(i);
+            peakReadout(dl, ctx, cx, r.y + r.h / 2, r.w - 4, m.holdDb, false);
+        }
     }
+}
+
+RectF Meter::busReadoutRect(int column) noexcept
+{
+    return {kBusX + kBusPitch * static_cast<float>(column & 1), 186, kBusW, 16}; // under the two-line captions (174)
+}
+
+void Meter::peakReadout(DrawList& dl, const UiContext& ctx, float cx, float cy, float w, float holdDb, bool dim)
+{
+    const auto& p = ctx.palette;
+    char text[16]; // lint-ok: a text buffer
+    std::uint32_t ink = dim ? p.text3 : p.text2;
+    if (holdDb <= -60.0f)
+    {
+        std::snprintf(text, sizeof text, "-\xE2\x88\x9E"); // -∞
+        ink = p.text3;
+    }
+    else if (holdDb >= 0.0f)
+    {
+        std::snprintf(text, sizeof text, "+%.1f", static_cast<double>(holdDb));
+        dl.fill({cx - w / 2, cy - 8, w, 16}, dim ? theme::withOpacity(p.rec, 0.4f) : p.rec, tk::radiusXs);
+        ink = p.onAccent;
+    }
+    else
+    {
+        std::snprintf(text, sizeof text, "%.1f", static_cast<double>(holdDb)); // −0.04 reads "-0.0": below 0 dBFS
+        if (holdDb > -3.0f && ! dim)
+            ink = p.warn;
+    }
+    dl.text(cx, cy, Align::Centre, TextStyleId::Caption, ink, text);
 }
 
 MeterModel Meter::bus(std::string_view binds, const EngineFeeds* feeds, const UiState* state, double nowMs) noexcept
@@ -130,6 +165,7 @@ MeterModel Meter::bus(std::string_view binds, const EngineFeeds* feeds, const Ui
         m.peakDb[ch] = l.peakDb[ch];
         m.clip[ch] = nowMs - l.clipAtMs[ch] < kClipLatchMs;
     }
+    m.holdDb = l.holdDb;
     m.faderDb = 0;
     if (! send && state != nullptr)
         m.faderDb = state->masterGain > 0 ? 20.0f * std::log10(state->masterGain) : -120.0f;

@@ -52,6 +52,8 @@ void Engine::prepare(const EngineConfig& config) // rt-ok: message thread (alloc
     for (int t = 0; t < kTracks; ++t)
         sources_.sample(t).voice().attachStretch(&stretch_, t);
     mixer_.prepare(fs, kBlockFrames);
+    peakHold_.setSampleRate(fs); // MIXER's peak readouts: the 2 s hold and the 20 dB/s fall
+    feedFrames_ = 0;
     mixer_.setTrimInMaster(false); // the output stage trims every logical output (MIX-023)
     router_.attach(&sources_, &mixer_);
     router_.prepare();
@@ -395,6 +397,7 @@ void Engine::accumulateFeed() noexcept
         for (int c = 0; c < 2; ++c)
             feedAcc_.peak[k][c] = std::max(feedAcc_.peak[k][c], m.peak[k][c]);
     feedAcc_.clip |= m.clip;
+    feedFrames_ += kBlockFrames;
 }
 
 void Engine::publishFeed() noexcept
@@ -445,6 +448,11 @@ void Engine::publishFeed() noexcept
                                 : static_cast<double>(a.leadNs) / a.nsPerFrame;
         feedAcc_.leadFrames = static_cast<std::int32_t>(std::lround(lead));
     }
+    peakHold_.period(feedAcc_.peak, feedFrames_);
+    feedFrames_ = 0;
+    for (int k = 0; k < mix::kMeters; ++k)
+        for (int c = 0; c < 2; ++c)
+            feedAcc_.peakHold[k][c] = peakHold_.value(k, c);
     feed_.store(feedAcc_);
     feedAcc_.clip = 0;
     for (auto& k : feedAcc_.peak)

@@ -11,6 +11,8 @@
 // TRACK, INSERT ORDER (disabled while INSERT TRACK = MASTER), ACTIVE, PROCESSOR (EXTERNAL, the analog filter: opens
 // `mixer.afs`), DRIVE, HP CUTOFF (LP CUTOFF and RESONANCE are the analog board's own pots). FX MODE is
 // routing.fxMode; the bus effects' names come from the "mixer" view.
+// Peak readouts (freesp16): above every strip's meter and under the SEND / MASTER captions, the recent peak in dB —
+// held 2 s, then falling 20 dB/s (in the engine, over every period: engine::UiFeed::peakHold).
 #include "deck/boards/sp16/Controls.h"
 #include "gui/core/Layout.h"
 #include "gui/core/Owners.h"
@@ -27,6 +29,7 @@
 #include "gui/widgets/Meter.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 
@@ -105,6 +108,9 @@ public:
             m.levelDb[ch] = lv.db[ch];
             m.peakDb[ch] = lv.peakDb[ch];
         }
+        m.showHold = true;
+        m.holdDb = lv.holdDb;
+        drawnHold_[static_cast<std::size_t>((t - 1) & (kTracks - 1))] = lv.holdDb;
         return m;
     }
 
@@ -128,6 +134,12 @@ public:
         const auto& f = host_->feeds();
         if (f.master().db[0] > -120.0f || f.send().db[0] > -120.0f)
             return true;
+        // A peak readout changed (still falling after the bars went silent).
+        if (f.send().holdDb != drawnHold_[kTracks] || f.master().holdDb != drawnHold_[kTracks + 1])
+            return true;
+        for (int t = 1; t <= kTracks; ++t)
+            if (f.track(t).holdDb != drawnHold_[static_cast<std::size_t>(t - 1)])
+                return true;
         for (int t = 1; t <= kTracks; ++t)
             if (f.track(t).db[0] > -120.0f || f.track(t).db[1] > -120.0f)
                 return true;
@@ -329,6 +341,8 @@ private:
         auto m = Meter::bus(binds, host_ != nullptr ? &host_->feeds() : nullptr,
                             host_ != nullptr ? &host_->state() : nullptr, ctx.nowMs);
         m.faderDb = host_ != nullptr ? volumeDb(trackParam(*host_, level, 1, 100)) : 0.0f;
+        m.showHold = true;
+        drawnHold_[binds == "send" ? kTracks : kTracks + 1] = m.holdDb;
         return m;
     }
 
@@ -433,7 +447,7 @@ private:
                 setTrackParam(*host_, "track.mute", t, trackFlag(*host_, "track.mute", t) ? 0.0f : 1.0f);
             else if (contains(ChannelStrip::soloRect(t), x, y))
                 setTrackParam(*host_, "track.solo", t, trackFlag(*host_, "track.solo", t) ? 0.0f : 1.0f);
-            else if (contains(ChannelStrip::meterRect(t), x, y))
+            else if (contains(ChannelStrip::meterRect(t, true), x, y))
             {
                 dragTrack_ = t; // the fader follows the finger (UID-561)
                 setFaderFromY(t, y);
@@ -445,11 +459,12 @@ private:
 
     void setFaderFromY(int t, float y)
     {
-        setTrackParam(*host_, "track.volume", t, static_cast<float>(volumeIndexAtY(y)));
+        setTrackParam(*host_, "track.volume", t, static_cast<float>(volumeIndexAtY(y, ChannelStrip::kMeterTopHold)));
     }
 
     ScreenHost* host_;
     int dragTrack_ = 0;
+    mutable std::array<float, kTracks + 2> drawnHold_ {}; // the readouts last drawn (16 tracks, SEND, MASTER)
     mutable bool anySolo_ = false;
     mutable std::array<FixedText<8>, core::kTracks> outText_ {};
 };
