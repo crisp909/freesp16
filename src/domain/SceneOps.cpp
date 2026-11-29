@@ -67,6 +67,31 @@ private:
     std::string name_;
 };
 
+class SetTrackName final : public edit::Command
+{
+public:
+    SetTrackName(int scene, int track, std::string name)
+        : Command(edit::CommandKind::Other), scene_(scene), track_(track), name_(std::move(name))
+    {
+    }
+    std::string_view label() const override { return "TRACK NAME"; }
+    void apply(Project& p) override { p.scenes[at(scene_)].tracks[at(track_)].name = name_; }
+    std::unique_ptr<edit::Command> inverse(const Project& before) const override
+    {
+        return std::make_unique<SetTrackName>(scene_, track_, before.scenes[at(scene_)].tracks[at(track_)].name);
+    }
+    void collectChanges(edit::ChangeSet& c) const override
+    {
+        c.add(edit::StructuralChange {edit::Structure::Name,
+                                      core::Scope::ofTrack(sceneIx(scene_), core::TrackIndex {track_}), {}});
+    }
+    std::size_t sizeBytes() const override { return sizeof(*this) + name_.capacity(); }
+
+private:
+    int scene_, track_;
+    std::string name_;
+};
+
 // Selecting a pattern of a scene with a SCENE BPM sets the tempo to it (manual addendum 1.6, 2.3 SCENE BPM).
 class SetCurrent final : public edit::Command
 {
@@ -546,6 +571,37 @@ std::unique_ptr<edit::Command> renameScene(const Project& p, int scene, std::str
     if (p.scenes[at(scene)].name == name)
         return nullptr;
     return std::make_unique<SetName>(scene, std::string(name));
+}
+
+std::string normalizeTrackName(std::string_view s)
+{
+    while (! s.empty() && s.front() == ' ')
+        s.remove_prefix(1);
+    while (! s.empty() && s.back() == ' ')
+        s.remove_suffix(1);
+    std::size_t end = 0;
+    int chars = 0;
+    while (end < s.size() && chars < kMaxTrackName) // whole code points: a lead byte and its continuation bytes
+    {
+        ++end;
+        while (end < s.size() && (static_cast<unsigned char>(s[end]) & 0xC0u) == 0x80u) // lint-ok: UTF-8 bits
+            ++end;
+        ++chars;
+    }
+    s = s.substr(0, end);
+    while (! s.empty() && s.back() == ' ') // the cut may end on a space
+        s.remove_suffix(1);
+    return std::string(s);
+}
+
+std::unique_ptr<edit::Command> renameTrack(const Project& p, int scene, int track, std::string_view name)
+{
+    if (! sceneOk(scene) || ! trackOk(track))
+        return nullptr;
+    auto n = normalizeTrackName(name);
+    if (p.scenes[at(scene)].tracks[at(track)].name == n)
+        return nullptr;
+    return std::make_unique<SetTrackName>(scene, track, std::move(n));
 }
 
 std::unique_ptr<edit::Command> setCurrent(const Project& p, int scene, int pattern)

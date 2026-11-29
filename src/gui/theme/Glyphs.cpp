@@ -211,6 +211,10 @@ void draw(DrawList& dl, Kind kind, float x, float y, float size, std::uint32_t c
         p.l(12, 17, 12, 21);
         p.l(7, 21, 17, 21);
         break;
+    case Kind::Edit: // the body from the eraser end (upper right) to the tip (lower left), the ferrule's seam
+        p.poly({15.5f, 4.5f, 19.5f, 8.5f, 8.5f, 19.5f, 4, 20, 4.5f, 15.5f}, true);
+        p.l(13, 7, 17, 11);
+        break;
     }
 }
 } // namespace gui::glyph

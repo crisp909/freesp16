@@ -8,6 +8,7 @@
 #include <catch_amalgamated.hpp>
 
 #include <algorithm>
+#include <string>
 
 using namespace domain::scenes;
 
@@ -238,4 +239,25 @@ TEST_CASE("scenes: name and selection")
     edit::CommandBus bpmBus(std::move(withBpm));
     REQUIRE(run(bpmBus, setCurrent(bpmBus.project(), 5, 1)));
     CHECK(bpmBus.project().settings.tempo == 93.5);
+}
+
+TEST_CASE("scenes: TRACK NAME (freesp16) — trimmed, at most 16 characters, empty again, one undo step each")
+{
+    edit::CommandBus bus(sample());
+    CHECK(normalizeTrackName("  KICK  ") == "KICK");
+    CHECK(normalizeTrackName("ABCDEFGHIJKLMNOPQRS") == "ABCDEFGHIJKLMNOP");
+    const std::string turtle = "\xC5\xBC\xC3\xB3\xC5\x82w "; // "żółw ": 5 code points, 8 bytes
+    CHECK(normalizeTrackName(turtle + turtle + turtle + turtle) ==
+          "\xC5\xBC\xC3\xB3\xC5\x82w \xC5\xBC\xC3\xB3\xC5\x82w \xC5\xBC\xC3\xB3\xC5\x82w \xC5\xBC"); // 16 code points
+    CHECK(normalizeTrackName("ABCDEFGHIJKLMNO PQ") == "ABCDEFGHIJKLMNO"); // the cut ends on a space: dropped
+    REQUIRE(run(bus, renameTrack(bus.project(), 2, 5, " CLAP ")));
+    CHECK(bus.project().scenes[2].tracks[5].name == "CLAP");
+    CHECK_FALSE(renameTrack(bus.project(), 2, 5, "CLAP")); // unchanged: nothing
+    CHECK_FALSE(renameTrack(bus.project(), 2, 16, "X"));   // no such track
+    REQUIRE(run(bus, renameTrack(bus.project(), 2, 5, "")));
+    CHECK(bus.project().scenes[2].tracks[5].name.empty()); // the sample's name again
+    REQUIRE(bus.undo());
+    CHECK(bus.project().scenes[2].tracks[5].name == "CLAP");
+    REQUIRE(bus.undo());
+    CHECK(bus.project().scenes[2].tracks[5].name.empty());
 }

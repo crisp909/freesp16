@@ -37,7 +37,8 @@ enum class Kind : std::uint8_t
     Midi,
     Pads,
     Speaker,
-    Display
+    Display,
+    Edit // pencil: an editable name (TRACK MENU's name row, freesp16)
 };
 
 // A straight stroke of `width` lpx from (x1, y1) to (x2, y2) with round caps.

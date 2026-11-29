@@ -121,7 +121,7 @@ void TrackTile::draw(DrawList& dl, const UiContext& ctx, RectF b, const TrackTil
         dl.fill({b.x + 16, b.y + 68, w, 4}, p.surface3, 2);
         dl.fill({b.x + 16, b.y + 68, std::max(4.0f, w * std::min(1.0f, m.loading)), 4}, p.accent, 2);
     }
-    else if (s.hasContent && ! s.name.empty())
+    else if (! s.name.empty()) // a sample / source, or a name of the track's own (also without a sample)
     {
         // sampling.md "Take ready (unsaved)": an UNSAVED TAKE badge at the right of the name row until it is saved.
         float nameW = (setting ? b.w - 16 : meterX - b.x - 8) - 16;
@@ -134,7 +134,9 @@ void TrackTile::draw(DrawList& dl, const UiContext& ctx, RectF b, const TrackTil
         }
         char buf[96];
         const auto name = middleTruncate(s.name, nameW, TextStyleId::Title, ctx.measure, buf, sizeof buf);
-        dl.text(b.x + 16, b.y + 72, Align::Left, TextStyleId::Title, s.missing ? p.text3 : p.text1, name);
+        // A named track without a sample yet (its name stays when the sample goes): the name in text-3.
+        dl.text(b.x + 16, b.y + 72, Align::Left, TextStyleId::Title, s.missing || ! s.hasContent ? p.text3 : p.text1,
+                name);
     }
 
     // One thin outline inside the tile (1 device px at x0.625, as on MIXER): the track colour when
