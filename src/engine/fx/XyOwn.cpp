@@ -15,7 +15,7 @@ float clamp01(float v) noexcept
 {
     return std::isfinite(v) ? std::clamp(v, 0.0f, 1.0f) : 0.0f;
 }
-// One sample of a TPT state-variable filter (Cytomic): band (normalised to unity at the peak) or high-pass.
+// One sample of a TPT state-variable filter (Cytomic): band (normalised to unity at the peak), high- or low-pass.
 struct SvfCoef
 {
     float a1, a2, a3, k;
@@ -27,7 +27,8 @@ SvfCoef svfCoef(double hz, float q, double sr) noexcept
     const double a1 = 1.0 / (1.0 + g * (g + k));
     return {static_cast<float>(a1), static_cast<float>(g * a1), static_cast<float>(g * g * a1), static_cast<float>(k)};
 }
-template <bool High> float svfTick(float& ic1, float& ic2, const SvfCoef& c, float v0) noexcept
+enum class SvfMode { Band, High, Low };
+template <SvfMode Mode> float svfTick(float& ic1, float& ic2, const SvfCoef& c, float v0) noexcept
 {
     const float v3 = v0 - ic2;
     const float v1 = c.a1 * ic1 + c.a2 * v3;
@@ -38,7 +39,12 @@ template <bool High> float svfTick(float& ic1, float& ic2, const SvfCoef& c, flo
         ic1 = 0.0f; // no denormals
     if (std::fabs(ic2) < 1e-20f)
         ic2 = 0.0f;
-    return High ? v0 - c.k * v1 - v2 : c.k * v1;
+    if constexpr (Mode == SvfMode::High)
+        return v0 - c.k * v1 - v2;
+    else if constexpr (Mode == SvfMode::Low)
+        return v2;
+    else
+        return c.k * v1;
 }
 // The beats a block covers: the transport's quarters while it plays, else time at the tempo.
 double blockBeats(const XyOwnBlock& b) noexcept
@@ -47,6 +53,24 @@ double blockBeats(const XyOwnBlock& b) noexcept
         return b.ppqEnd - b.ppqStart;
     return static_cast<double>(kBlockFrames) * (b.bpm > 0.0 ? b.bpm : 120.0) / (60.0 * b.sampleRate);
 }
+// PolyBLEP: the step correction around a naive saw's or square's jump (t = phase 0–1, dt = its step).
+float polyBlep(double t, double dt) noexcept
+{
+    if (t < dt)
+    {
+        t /= dt;
+        return static_cast<float>(t + t - t * t - 1.0);
+    }
+    if (t > 1.0 - dt)
+    {
+        t = (t - 1.0) / dt;
+        return static_cast<float>(t * t + t + t + 1.0);
+    }
+    return 0.0f;
+}
+// SUPERSAW's seven saws: detune in semitones and pan (−1 left … 1 right); the centre one unspread.
+constexpr float kDetune[] = {0.0f, -0.11f, 0.11f, -0.23f, 0.23f, -0.37f, 0.37f};
+constexpr float kPan[] = {0.0f, -0.35f, 0.35f, -0.7f, 0.7f, -1.0f, 1.0f};
 double beatFrames(const XyOwnBlock& b) noexcept
 {
     return 60.0 / (b.bpm > 0.0 ? b.bpm : 120.0) * b.sampleRate;
@@ -62,6 +86,15 @@ float noiseSweepHz(float v) noexcept
     return 100.0f * std::pow(120.0f, clamp01(v));
 }
 
+float synthNote(float v) noexcept
+{
+    return 33.0f + 60.0f * clamp01(v);
+}
+float synthHz(float note) noexcept
+{
+    return 440.0f * std::exp2((note - 69.0f) / 12.0f);
+}
+
 void XyOwnFx::prepare(double sampleRate)
 {
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 48000.0; // lint-ok: a fallback rate
@@ -75,7 +108,10 @@ void XyOwnFx::start(XyOwn) noexcept
 {
     svf_[0] = svf_[1] = {};
     pink_ = {};
-    sweep_ = tonePhase_ = gatePhase_ = 0.0;
+    gatePhase_ = 0.0;
+    for (std::size_t v = 0; v < phase_.size(); ++v) // spread starts: no phasing swoosh as the saws begin together
+        phase_[v] = std::fmod(static_cast<double>(v) * 0.618034, 1.0);
+    synthHz_ = 0.0f;
     gate_ = 1.0f;
     write_ = 0; // the line is not cleared (megabytes, on the audio thread): reads past elapsed_ are silence
 
@@ -104,6 +140,55 @@ float XyOwnFx::pink(int ch, float w) noexcept // Paul Kellet's refined filter
     const float out = b[0] + b[1] + b[2] + b[3] + b[4] + b[5] + b[6] + w * 0.5362f; // lint-ok: Kellet's seventh term
     b[6] = w * 0.115926f; // lint-ok: Kellet's seventh term
     return out * 0.11f; // about the white noise's level
+}
+
+void XyOwnFx::synthBlock(float* l, float* r, const XyOwnBlock& b) noexcept
+{
+    const int wave = b.option[0]; // SUPERSAW, SAW, SQUARE
+    float note = synthNote(b.knob[0]);
+    if (b.option[1] == 1) // STEP SEMITONE
+        note = std::round(note);
+    const float target = synthHz(note);
+    // The glide: 40 ms towards the pad's pitch, per block (the first block of a play jumps there).
+    const float glide = 1.0f - std::exp(-static_cast<float>(kBlockFrames) / (0.04f * static_cast<float>(b.sampleRate)));
+    const float from = synthHz_ > 0.0f ? synthHz_ : target;
+    const float to = from + (target - from) * glide;
+    synthHz_ = to;
+    // CUTOFF: from the fundamental to 48 harmonics, following the pitch, so every note is heard at every Y.
+    const float y = clamp01(b.knob[1]);
+    const auto c = svfCoef(static_cast<double>(to) * std::pow(48.0, static_cast<double>(y)), 1.6f, b.sampleRate);
+    const float level = 0.35f * clamp01(b.knob[2]) * clamp01(b.knob[2]);
+    const int voices = wave == 0 ? kVoices : 1;
+    const float norm = wave == 0 ? 0.42f : 1.0f; // seven saws' sum at about one saw's level
+    for (int n = 0; n < kBlockFrames; ++n)
+    {
+        const float hz = from + (to - from) * static_cast<float>(n + 1) / static_cast<float>(kBlockFrames);
+        float sl = 0.0f, sr = 0.0f;
+        for (int v = 0; v < voices; ++v)
+        {
+            auto& t = phase_[static_cast<std::size_t>(v)];
+            const double dt = static_cast<double>(hz * std::exp2(kDetune[v] / 12.0f)) / b.sampleRate;
+            float o = 0.0f;
+            if (wave == 2) // SQUARE: two steps a cycle
+            {
+                o = t < 0.5 ? 1.0f : -1.0f;
+                o += polyBlep(t, dt);
+                o -= polyBlep(std::fmod(t + 0.5, 1.0), dt);
+            }
+            else
+                o = static_cast<float>(2.0 * t - 1.0) - polyBlep(t, dt);
+            t += dt;
+            if (t >= 1.0)
+                t -= 1.0;
+            const float pan = kPan[v]; // equal-ish power: the centre at 0.71 each side
+            sl += o * (0.5f - 0.5f * pan) * 1.41f;
+            sr += o * (0.5f + 0.5f * pan) * 1.41f;
+        }
+        sl = svfTick<SvfMode::Low>(svf_[0].ic1, svf_[0].ic2, c, sl * norm);
+        sr = svfTick<SvfMode::Low>(svf_[1].ic1, svf_[1].ic2, c, sr * norm);
+        l[n] += level * sl;
+        r[n] += level * sr;
+    }
 }
 
 float XyOwnFx::readDelay(const std::vector<float>& buf, double back) const noexcept
@@ -135,49 +220,16 @@ void XyOwnFx::process(XyOwn kind, float* l, float* r, const XyOwnBlock& b) noexc
             if (pinkNoise)
                 for (int ch = 0; ch < 2; ++ch)
                     w[ch] = pink(ch, w[ch]);
-            const float sl = high ? svfTick<true>(svf_[0].ic1, svf_[0].ic2, c, w[0])
-                                  : svfTick<false>(svf_[0].ic1, svf_[0].ic2, c, w[0]);
-            const float sr = high ? svfTick<true>(svf_[1].ic1, svf_[1].ic2, c, w[1])
-                                  : svfTick<false>(svf_[1].ic1, svf_[1].ic2, c, w[1]);
+            const float sl = high ? svfTick<SvfMode::High>(svf_[0].ic1, svf_[0].ic2, c, w[0])
+                                  : svfTick<SvfMode::Band>(svf_[0].ic1, svf_[0].ic2, c, w[0]);
+            const float sr = high ? svfTick<SvfMode::High>(svf_[1].ic1, svf_[1].ic2, c, w[1])
+                                  : svfTick<SvfMode::Band>(svf_[1].ic1, svf_[1].ic2, c, w[1]);
             l[n] += level * sl;
             r[n] += level * sr;
         }
         break;
     }
-    case XyOwn::Sweep:
-    {
-        const int bars = kSweepBars[stepOf<std::size(kSweepBars)>(b.knob[0])];
-        sweep_ = std::min(1.0, sweep_ + blockBeats(b) / (4.0 * bars));
-        const bool up = b.knob[1] >= 0.5f;
-        const auto t = static_cast<float>(sweep_);
-        const float shape = up ? t : 1.0f - t;
-        const float level = 0.5f * clamp01(b.knob[2]) * (up ? t * t : (1.0f - t) * (1.0f - t));
-        const auto c = svfCoef(200.0 * std::pow(50.0, static_cast<double>(shape)), 2.0f, b.sampleRate);
-        const double toneHz = 80.0 * std::pow(25.0, static_cast<double>(shape));
-        const double step = 2.0 * kPi * toneHz / b.sampleRate;
-        const int source = b.option[0]; // NOISE, TONE, BOTH
-        for (int n = 0; n < kBlockFrames; ++n)
-        {
-            float sl = 0.0f, sr = 0.0f;
-            if (source != 1)
-            {
-                sl = svfTick<false>(svf_[0].ic1, svf_[0].ic2, c, noise());
-                sr = svfTick<false>(svf_[1].ic1, svf_[1].ic2, c, noise());
-            }
-            if (source != 0)
-            {
-                const float tone = std::tanh(1.5f * static_cast<float>(std::sin(tonePhase_))) * 0.6f;
-                tonePhase_ += step;
-                if (tonePhase_ > 2.0 * kPi)
-                    tonePhase_ -= 2.0 * kPi;
-                sl += tone;
-                sr += tone;
-            }
-            l[n] += level * sl;
-            r[n] += level * sr;
-        }
-        break;
-    }
+    case XyOwn::Synth: synthBlock(l, r, b); break;
     case XyOwn::Gate:
     {
         const double div = kRepeatBeats[stepOf<std::size(kRepeatBeats)>(b.knob[0])];

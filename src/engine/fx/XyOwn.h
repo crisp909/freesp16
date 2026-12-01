@@ -2,9 +2,10 @@
 //
 //   NOISE SWEEP  white or pink noise through a resonant high- or band-pass: X = FREQ (100 Hz … 12 kHz), Y = LEVEL,
 //                RESONANCE on a third knob. It sounds over a silent master too (a generator).
-//   SWEEP        a riser / downlifter in time with the tempo: noise (and / or a tone) whose filter, pitch and level
-//                travel over LENGTH (1 / 2 / 4 / 8 bars, counted on the transport while it plays); X = LENGTH,
-//                Y = DIRECTION (the lower half falls, the upper half rises), LEVEL on a third knob.
+//   SYNTH SWEEP  a synthesizer played by the pad, as the KP3+'s synth programs: a saw, a square or a supersaw (seven
+//                detuned saws spread across the stereo field) through a resonant low-pass. X = PITCH (A1 … A6, five
+//                octaves, gliding 40 ms; STEP SEMITONE snaps it to the notes), Y = CUTOFF (from the fundamental to 48
+//                times it: dark and round … bright), LEVEL on a third knob. A generator, as NOISE SWEEP.
 //   BEAT REPEAT  (XyFx: the master's ring) repeats a slice from the nearest beat: X = DIVISION 1/4 … 1/64, Y = DECAY
 //                (each repeat quieter).
 //   GATE         a trance gate on the transport's grid: X = DIVISION 1/4 … 1/64, Y = DEPTH.
@@ -16,7 +17,7 @@
 //                just past 1 (held by a soft clip): X = TIME, Y = FEEDBACK, TONE (the high-pass) on a third knob.
 //   PING-PONG    an echo bouncing left and right: X = TIME, Y = FEEDBACK, TONE (a low-pass in the loop) third.
 //
-// XyOwnFx runs NOISE SWEEP, SWEEP, GATE, ECHO OUT, SPIRAL and PING-PONG; the knob values (0–1) come from XyFx (an
+// XyOwnFx runs NOISE SWEEP, SYNTH SWEEP, GATE, ECHO OUT, SPIRAL and PING-PONG; the knob values (0–1) come from XyFx (an
 // axis on that knob, else its default). Real-time: prepare() allocates the echo buffers, nothing else does.
 #pragma once
 
@@ -33,7 +34,7 @@ enum class XyOwn : std::uint8_t
     None,
     Looper,
     NoiseSweep,
-    Sweep,
+    Synth,
     Repeat,
     Gate,
     TapeStop,
@@ -47,8 +48,6 @@ inline constexpr double kRepeatBeats[] = {1.0, 0.5, 0.25, 0.125, 0.0625};
 inline constexpr std::string_view kRepeatLabels[] = {"1/4", "1/8", "1/16", "1/32", "1/64"};
 inline constexpr double kEchoBeats[] = {0.125, 0.25, 0.5, 0.75, 1.0};
 inline constexpr std::string_view kEchoLabels[] = {"1/8 BEAT", "1/4 BEAT", "1/2 BEAT", "3/4 BEAT", "1 BEAT"};
-inline constexpr int kSweepBars[] = {1, 2, 4, 8};
-inline constexpr std::string_view kSweepLabels[] = {"1 BAR", "2 BARS", "4 BARS", "8 BARS"};
 template <std::size_t N> constexpr int stepOf(float v) noexcept
 {
     const int i = static_cast<int>(v * static_cast<float>(N));
@@ -57,11 +56,14 @@ template <std::size_t N> constexpr int stepOf(float v) noexcept
 inline constexpr float kTapeMinSeconds = 0.1f, kTapeMaxSeconds = 3.0f;
 float tapeStopSeconds(float v) noexcept; // TIME: 0.1 … 3 s exponentially
 float noiseSweepHz(float v) noexcept;    // FREQ: 100 Hz … 12 kHz exponentially
+float synthNote(float v) noexcept;       // PITCH: MIDI note 33 (A1) … 93 (A6), fractional
+float synthHz(float note) noexcept;      // a (fractional) MIDI note's frequency, A4 = 440 Hz
 
 // The options (XyField::Option, which 0–1) and the knobs' captions and defaults of an own effect.
 inline constexpr std::string_view kNoiseTypes[] = {"HPF", "BPF"};
 inline constexpr std::string_view kNoiseColors[] = {"WHITE", "PINK"};
-inline constexpr std::string_view kSweepSources[] = {"NOISE", "TONE", "BOTH"};
+inline constexpr std::string_view kSynthWaves[] = {"SUPERSAW", "SAW", "SQUARE"};
+inline constexpr std::string_view kSynthSteps[] = {"FREE", "SEMITONE"};
 struct XyOwnOption
 {
     std::string_view label;
@@ -80,8 +82,8 @@ struct XyOwnSpec
 inline constexpr XyOwnSpec kXyOwnSpecs[] = {
     {XyOwn::NoiseSweep, "NOISE SWEEP", {"FREQ", "LEVEL", "RESONANCE"}, {0.5f, 0.7f, 0.4f},
      {{{"TYPE", kNoiseTypes, 0}, {"COLOR", kNoiseColors, 0}}}, 2},
-    {XyOwn::Sweep, "SWEEP", {"LENGTH", "DIRECTION", "LEVEL"}, {0.3f, 0.75f, 0.8f}, {{{"SOURCE", kSweepSources, 0}}},
-     1},
+    {XyOwn::Synth, "SYNTH SWEEP", {"PITCH", "CUTOFF", "LEVEL"}, {0.4f, 0.6f, 0.7f},
+     {{{"WAVE", kSynthWaves, 0}, {"STEP", kSynthSteps, 0}}}, 2},
     {XyOwn::Repeat, "BEAT REPEAT", {"DIVISION", "DECAY", ""}, {0.5f, 0.0f, 0.0f}},
     {XyOwn::Gate, "GATE", {"DIVISION", "DEPTH", ""}, {0.5f, 1.0f, 0.0f}},
     {XyOwn::TapeStop, "TAPE STOP", {"TIME", "CURVE", ""}, {0.5f, 0.3f, 0.0f}},
@@ -116,7 +118,7 @@ public:
     void process(XyOwn kind, float* l, float* r, const XyOwnBlock& b) noexcept; // 64 frames in place: the wet signal
 
     // Inspection (tests).
-    double sweepProgress() const noexcept { return sweep_; }
+    float synthHzNow() const noexcept { return synthHz_; }
     float gateGain() const noexcept { return gate_; }
 
 private:
@@ -126,6 +128,7 @@ private:
     };
     float noise() noexcept; // white, −1 … 1
     float pink(int ch, float w) noexcept;
+    void synthBlock(float* l, float* r, const XyOwnBlock& b) noexcept;
     float readDelay(const std::vector<float>& buf, double back) const noexcept;
     void echoBlock(XyOwn kind, float* l, float* r, const XyOwnBlock& b) noexcept;
 
@@ -133,7 +136,11 @@ private:
     std::uint32_t seed_ = 0x9E3779B9u;
     std::array<std::array<float, 7>, 2> pink_ {};
     Svf svf_[2] {};
-    double sweep_ = 0.0, tonePhase_ = 0.0, gatePhase_ = 0.0;
+    double gatePhase_ = 0.0;
+    // SYNTH SWEEP: seven oscillators (one for SAW / SQUARE), the gliding pitch (0 = jump to the first).
+    static constexpr int kVoices = 7;
+    std::array<double, kVoices> phase_ {};
+    float synthHz_ = 0.0f;
     float gate_ = 1.0f;
     // ECHO OUT / SPIRAL / PING-PONG: one stereo delay line.
     std::vector<float> delayL_, delayR_; // rt-ok: sized in prepare()

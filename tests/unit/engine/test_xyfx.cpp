@@ -432,19 +432,109 @@ TEST_CASE("xyfx own: NOISE SWEEP adds noise at LEVEL (Y)", "[xyfx][own]")
     CHECK(r.peak() > dry * 1.3f);
 }
 
-TEST_CASE("xyfx own: SWEEP rises over its LENGTH (1 bar)", "[xyfx][own]")
+TEST_CASE("xyfx own: SYNTH SWEEP plays a synth over the master at LEVEL", "[xyfx][own]")
 {
     Rig r;
     const float dry = r.peak();
-    r.set(XyField::Effect, static_cast<float>(ownIndex("SWEEP")));
-    r.set(XyField::X, 0.0f); // 1 bar: 2 s at 120 BPM (stopped: in time)
-    r.set(XyField::Y, 1.0f); // UP
+    r.set(XyField::Effect, static_cast<float>(ownIndex("SYNTH SWEEP")));
+    r.set(XyField::X, 0.5f);
+    r.set(XyField::Y, 0.8f);
     r.set(XyField::Touch, 1);
-    const float early = r.run(4410);
-    r.run(44100 + 22050);
-    const float late = r.run(4410);
-    CHECK(early < dry * 1.15f); // starts near nothing
-    CHECK(late > dry * 1.3f);   // ends loud
+    CHECK(r.peak() > dry * 1.3f); // LEVEL 70 % (its default) over the 441 Hz tone
+}
+
+namespace
+{
+// XyOwnFx alone at 48 kHz: SYNTH SWEEP's output over `frames` of silence, the left channel.
+std::vector<float> synth(engine::fxbank::XyOwnFx& fx, engine::fxbank::XyOwnBlock b, int frames)
+{
+    std::vector<float> out;
+    for (int k = 0; k < frames / engine::kBlockFrames; ++k)
+    {
+        float l[engine::kBlockFrames] {}, r[engine::kBlockFrames] {};
+        fx.process(engine::fxbank::XyOwn::Synth, l, r, b);
+        out.insert(out.end(), l, l + engine::kBlockFrames);
+    }
+    return out;
+}
+int risingCrossings(const std::vector<float>& x, std::size_t from)
+{
+    int n = 0;
+    for (std::size_t i = from + 1; i < x.size(); ++i)
+        n += x[i - 1] < 0.0f && x[i] >= 0.0f ? 1 : 0;
+    return n;
+}
+} // namespace
+
+TEST_CASE("xyfx own: SYNTH SWEEP's PITCH (X) sets the note; STEP SEMITONE snaps it; it glides", "[xyfx][own]")
+{
+    namespace fb = engine::fxbank;
+    CHECK(fb::synthNote(0.0f) == Catch::Approx(33.0f)); // A1
+    CHECK(fb::synthNote(1.0f) == Catch::Approx(93.0f)); // A6
+    CHECK(fb::synthHz(69.0f) == Catch::Approx(440.0f));
+
+    fb::XyOwnFx fx;
+    fx.prepare(48000.0);
+    fx.start(fb::XyOwn::Synth);
+    fb::XyOwnBlock b;
+    b.sampleRate = 48000.0;
+    b.knob[0] = 0.5f;  // note 63: D#4, 311 Hz
+    b.knob[1] = 0.0f;  // CUTOFF at the fundamental: close to a sine
+    b.knob[2] = 1.0f;
+    b.option[0] = 1;   // SAW: one oscillator
+    const auto x = synth(fx, b, 48000);
+    CHECK(fx.synthHzNow() == Catch::Approx(fb::synthHz(63.0f)).epsilon(0.001)); // the first block jumps there
+    CHECK(risingCrossings(x, 24000) == Catch::Approx(311.1 / 2.0).margin(3)); // half a second: 155 cycles
+
+    b.knob[0] = 7.4f / 60.0f; // note 40.4 …
+    b.option[1] = 1;          // … STEP SEMITONE: E2 (40)
+    (void)synth(fx, b, 64);
+    CHECK(fx.synthHzNow() > fb::synthHz(40.0f) * 1.5f); // the first block after the move: still gliding down
+    (void)synth(fx, b, 24000);
+    CHECK(fx.synthHzNow() == Catch::Approx(fb::synthHz(40.0f)).epsilon(0.001));
+}
+
+TEST_CASE("xyfx own: SYNTH SWEEP's SUPERSAW is wide; CUTOFF (Y) brightens it", "[xyfx][own]")
+{
+    namespace fb = engine::fxbank;
+    const auto render = [](float y, std::vector<float>& l, std::vector<float>& r) {
+        fb::XyOwnFx fx;
+        fx.prepare(48000.0);
+        fx.start(fb::XyOwn::Synth);
+        fb::XyOwnBlock b;
+        b.sampleRate = 48000.0;
+        b.knob[0] = 0.3f;
+        b.knob[1] = y;
+        b.knob[2] = 1.0f;
+        b.option[0] = 0; // SUPERSAW
+        for (int k = 0; k < 375; ++k)
+        {
+            float bl[engine::kBlockFrames] {}, br[engine::kBlockFrames] {};
+            fx.process(fb::XyOwn::Synth, bl, br, b);
+            l.insert(l.end(), bl, bl + engine::kBlockFrames);
+            r.insert(r.end(), br, br + engine::kBlockFrames);
+        }
+    };
+    const auto diffEnergy = [](const std::vector<float>& v) { // the high end: the first difference's energy
+        double e = 0.0;
+        for (std::size_t i = 1; i < v.size(); ++i)
+            e += static_cast<double>((v[i] - v[i - 1]) * (v[i] - v[i - 1]));
+        return e;
+    };
+    std::vector<float> darkL, darkR, brightL, brightR;
+    render(0.1f, darkL, darkR);
+    render(0.9f, brightL, brightR);
+    double side = 0.0, mid = 0.0;
+    for (std::size_t i = 0; i < brightL.size(); ++i)
+    {
+        side += std::fabs(static_cast<double>(brightL[i] - brightR[i]));
+        mid += std::fabs(static_cast<double>(brightL[i] + brightR[i]));
+    }
+    CHECK(side > 0.2 * mid);                              // the detuned saws spread left and right
+    CHECK(diffEnergy(brightL) > 4.0 * diffEnergy(darkL)); // Y up: brighter
+    for (const float v : brightL)
+        REQUIRE(std::isfinite(v));
+    CHECK(*std::max_element(brightL.begin(), brightL.end()) < 1.0f);
 }
 
 TEST_CASE("xyfx own: GATE cuts the master in time (DEPTH 100 %)", "[xyfx][own]")

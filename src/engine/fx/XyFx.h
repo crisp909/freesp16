@@ -74,7 +74,7 @@ inline constexpr XyFxEffect kXyFxEffects[] = {
     {"filter", "FILTER / DELAY", 0, 6, true, false, "delayBus"}, // Y: the delay's TIME
     // XY FX's own transition effects (XyOwn.h), after the pairs.
     {"noiseSweep", "NOISE SWEEP", 0, 1, false, false, {}, XyOwn::NoiseSweep},
-    {"sweep", "SWEEP", 0, 1, false, false, {}, XyOwn::Sweep},
+    {"synth", "SYNTH SWEEP", 0, 1, false, false, {}, XyOwn::Synth},
     {"repeat", "BEAT REPEAT", 0, 1, false, false, {}, XyOwn::Repeat},
     {"gate", "GATE", 0, 1, false, false, {}, XyOwn::Gate},
     {"tapeStop", "TAPE STOP", 0, 1, false, false, {}, XyOwn::TapeStop},

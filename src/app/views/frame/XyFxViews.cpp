@@ -238,11 +238,13 @@ int formatOwn(engine::fxbank::XyOwn own, int k, float v, char* buf, std::size_t 
                                 : std::snprintf(buf, size, "%.1f kHz", static_cast<double>(hz) / 1000.0);
         }
         return percent();
-    case O::Sweep:
-        if (k == 0)
-            return label(fb::kSweepLabels[fb::stepOf<std::size(fb::kSweepLabels)>(v)]);
-        if (k == 1)
-            return label(v >= 0.5f ? "UP" : "DOWN");
+    case O::Synth:
+        if (k == 0) // PITCH: the nearest note, as C#3
+        {
+            static constexpr const char* kNames[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+            const int note = static_cast<int>(std::lround(fb::synthNote(v)));
+            return std::snprintf(buf, size, "%s%d", kNames[note % 12], note / 12 - 1);
+        }
         return percent();
     case O::Repeat:
     case O::Gate:

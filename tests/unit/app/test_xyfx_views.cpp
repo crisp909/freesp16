@@ -62,6 +62,17 @@ TEST_CASE("XY FX views: the xy.* values, the settings kept, the effect list with
         const int k = view->format(15, 0, 0.0f, b, sizeof b); // GATE's DIVISION
         CHECK(std::string(b, static_cast<std::size_t>(k)) == "1/4");
     }
+    CHECK(view->effects[13].label == "SYNTH SWEEP"); // after NOISE SWEEP
+    CHECK(view->effects[13].knobs[0] == "PITCH");
+    CHECK(view->effects[13].knobs[1] == "CUTOFF");
+    CHECK(view->effects[13].optionCount == 2); // WAVE, STEP
+    {
+        char b[32];
+        const int k = view->format(13, 0, 0.5f, b, sizeof b); // PITCH: note 63
+        CHECK(std::string(b, static_cast<std::size_t>(k)) == "D#4");
+        const int a = view->format(13, 0, 0.0f, b, sizeof b);
+        CHECK(std::string(b, static_cast<std::size_t>(a)) == "A1");
+    }
     CHECK(view->effects[9].label == "LOOPER");
     CHECK(view->effects[9].knobs[0] == "LENGTH");
     CHECK(view->effects[9].knobs[1] == "DIRECTION");
