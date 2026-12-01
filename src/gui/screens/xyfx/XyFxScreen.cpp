@@ -47,9 +47,9 @@ using Kind = hal::ControlEvent::Kind;
 constexpr RectF kList{16, L::contentTop, 232, L::contentH}, kPad{264, L::contentTop, 600, L::contentH},
     kInfo{880, L::contentTop, 280, L::contentH};
 constexpr RectF kHoldRow{896, 548, 120, 44}, kStripRow{1024, 548, 120, 44};
-// The info column's rows: X / Y (one line each), up to three options (segments, or ‹ value › past 4 values; the same
-// three places for every effect, so nothing moves when the effect changes), the DRY / WET and RELEASE bars (a tap or a
-// drag sets them), HOLD and TOUCH STRIP side by side.
+// The info column's rows: X / Y (one line each), up to three options (segments, or ‹ value › past 4 values or when
+// the labels do not fit; the same three places for every effect, so nothing moves when the effect changes), the
+// DRY / WET and RELEASE bars (a tap or a drag sets them), HOLD and TOUCH STRIP side by side.
 constexpr float kXRowY = 252, kYRowY = 284;
 constexpr int kOptRows = 3;
 constexpr RectF kOptRow[kOptRows] = {{896, 312, 248, 40}, {896, 358, 248, 40}, {896, 404, 248, 40}};
@@ -350,7 +350,7 @@ private:
             toggle("xy.strip");
             break;
         case RowKind::Option:
-            if (optionCount(row.option) > 4)
+            if (asList(row.option))
             {
                 openOptionList(row.option);
                 break;
@@ -474,7 +474,7 @@ private:
             return;
         const float w = kOptRow[i].x + kOptRow[i].w - kOptSegX;
         const int cur = v->option(effect(), i);
-        if (n > 4)
+        if (asList(i))
         {
             if (x < kOptSegX + kOptArrowW)
                 v->setOption(effect(), i, (cur + n - 1) % n);
@@ -712,7 +712,30 @@ private:
         dl.fill({r.x, r.y + 20, std::max(6.0f, r.w * std::clamp(f, 0.0f, 1.0f)), 6}, p.accent, 3);
     }
 
-    // The effect's options: up to 4 values as segments, more as ‹ value ›; "NO OPTIONS" in text-3 without any.
+    // An option as segments: up to four values whose labels fit their segment (SUPERSAW does not); else ‹ value ›.
+    static bool fitsSegments(const XyFxOptionInfo& o, const UiContext& ctx)
+    {
+        const std::size_t n = o.values.size();
+        if (n == 0 || n > 4)
+            return false;
+        const float room = (kOptRow[0].x + kOptRow[0].w - kOptSegX) / static_cast<float>(n) - 10;
+        for (const auto label : o.values)
+        {
+            const float w = ctx.measure ? ctx.measure(TextStyleId::Caption, label)
+                                        : 9.0f * static_cast<float>(label.size()); // about a capital's width
+            if (w > room)
+                return false;
+        }
+        return true;
+    }
+    // Whether option i is drawn as ‹ value › (a push or a tap on the value opens its list), as last drawn.
+    bool asList(int i) const
+    {
+        if (i < 0 || i >= kOptRows)
+            return false;
+        return asList_[static_cast<std::size_t>(i)];
+    }
+    // The effect's options: segments while their labels fit, else ‹ value ›; "NO OPTIONS" in text-3 without any.
     void drawOptions(DrawList& dl, const UiContext& ctx) const
     {
         const auto& p = ctx.palette;
@@ -744,7 +767,8 @@ private:
             const int n = static_cast<int>(o.values.size()), cur = v->option(effect(), i);
             if (n <= 0)
                 continue;
-            if (n <= 4)
+            asList_[static_cast<std::size_t>(i)] = ! fitsSegments(o, ctx);
+            if (! asList_[static_cast<std::size_t>(i)])
             {
                 const float sw = w / static_cast<float>(n);
                 dl.fill({kOptSegX, r.y, w, r.h}, p.surface2, tk::radiusS);
@@ -787,6 +811,7 @@ private:
     bool listPress_ = false, scrolled_ = false;
     float pressY_ = 0;
     int pressFirst_ = 0;
+    mutable std::array<bool, kOptRows> asList_ {}; // the options drawn as ‹ value › (drawOptions decides)
     bool infoFocus_ = false, editing_ = false; // the rotary's box (EFFECT by default), a value being edited
     int row_ = 0;                              // the XY FX → MASTER row the rotary is on
     std::array<TrailPoint, 16> trail_{};

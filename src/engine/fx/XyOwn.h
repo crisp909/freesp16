@@ -6,6 +6,7 @@
 //                detuned saws spread across the stereo field) through a resonant low-pass. X = PITCH (A1 … A6, five
 //                octaves, gliding 40 ms; STEP SEMITONE snaps it to the notes), Y = CUTOFF (from the fundamental to 48
 //                times it: dark and round … bright), LEVEL on a third knob. A generator, as NOISE SWEEP.
+//   Both generators (NOISE SWEEP, SYNTH SWEEP) sound in a little fixed room (a short reverb, ≈ 16 dB under them).
 //   BEAT REPEAT  (XyFx: the master's ring) repeats a slice from the nearest beat: X = DIVISION 1/4 … 1/64, Y = DECAY
 //                (each repeat quieter).
 //   GATE         a trance gate on the transport's grid: X = DIVISION 1/4 … 1/64, Y = DEPTH.
@@ -129,6 +130,8 @@ private:
     float noise() noexcept; // white, −1 … 1
     float pink(int ch, float w) noexcept;
     void synthBlock(float* l, float* r, const XyOwnBlock& b) noexcept;
+    // NOISE SWEEP's and SYNTH SWEEP's room: a block of the generated sound into l / r, plus a little reverb.
+    void addWithRoom(float* l, float* r, const float* gl, const float* gr) noexcept;
     float readDelay(const std::vector<float>& buf, double back) const noexcept;
     void echoBlock(XyOwn kind, float* l, float* r, const XyOwnBlock& b) noexcept;
 
@@ -142,6 +145,15 @@ private:
     std::array<double, kVoices> phase_ {};
     float synthHz_ = 0.0f;
     float gate_ = 1.0f;
+    // The room (Freeverb's structure, small and fixed): per channel four damped combs into two all-passes.
+    struct Line
+    {
+        std::vector<float> buf; // rt-ok: sized in prepare()
+        std::size_t pos = 0;
+        float lp = 0.0f; // a comb's damping
+    };
+    std::array<std::array<Line, 4>, 2> combs_ {};
+    std::array<std::array<Line, 2>, 2> allpasses_ {};
     // ECHO OUT / SPIRAL / PING-PONG: one stereo delay line.
     std::vector<float> delayL_, delayR_; // rt-ok: sized in prepare()
     std::size_t write_ = 0;

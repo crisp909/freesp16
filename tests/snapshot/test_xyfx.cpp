@@ -122,3 +122,52 @@ TEST_CASE("snapshot.xyfx: the effect list scrolls by rows; a tap still picks (fr
     CHECK(has(t, "E14"));
     CHECK_FALSE(has(t, "\xE2\x96\xBC"));
 }
+
+TEST_CASE("snapshot.xyfx: an option whose labels do not fit its segments is ‹ value › with a list (freesp16)",
+          "[snapshot]")
+{
+    snapshot::ShellFixture fx;
+    static constexpr std::string_view waves[] = {"SUPERSAW", "SAW", "SQUARE"};
+    static constexpr std::string_view types[] = {"LPF", "HPF", "BPF"};
+    static std::array<gui::screens::XyFxEffectInfo, 1> effects {};
+    effects[0] = {"SYNTH SWEEP", "SYNTH SWEEP", 0, 1, {"PITCH", "CUTOFF", "LEVEL"}};
+    effects[0].options[0] = {"WAVE", waves};
+    effects[0].options[1] = {"TYPE", types};
+    effects[0].optionCount = 2;
+    static std::array<int, 2> chosen {};
+    chosen = {};
+    gui::screens::XyFxView view;
+    view.effects = effects;
+    view.option = [](int, int i) { return chosen[static_cast<std::size_t>(i)]; };
+    view.setOption = [](int, int i, int v) { chosen[static_cast<std::size_t>(i)] = v; };
+    fx.views[std::string(gui::screens::kXyFxView)] = &view;
+    REQUIRE(fx.shell->open("xyfx"));
+    const auto texts = [&] {
+        std::vector<std::string> out;
+        const auto& dl = fx.settle();
+        for (const auto& c : dl.commands())
+            if (c.op == gui::DrawCmd::Op::Text)
+                out.emplace_back(dl.textOf(c));
+        return out;
+    };
+    const auto count = [](const std::vector<std::string>& t, std::string_view s) {
+        return std::count(t.begin(), t.end(), s);
+    };
+    auto t = texts();
+    CHECK(count(t, "SUPERSAW") == 1);          // WAVE: only its value, between the arrows …
+    CHECK(count(t, "SQUARE") == 0);            // … not three cut segments
+    CHECK(count(t, "\xE2\x80\xB9") == 1);      // one ‹ (WAVE's)
+    CHECK(count(t, "LPF") == 1);               // TYPE's short labels stay segments
+    CHECK(count(t, "BPF") == 1);
+    // The arrows step; a tap on the value opens the list with every wave.
+    touch(fx, gui::touch::kDown, 1130, 332);
+    touch(fx, gui::touch::kUp, 1130, 332);
+    t = texts();
+    CHECK(chosen[0] == 1);
+    CHECK(count(t, "SAW") == 1);
+    touch(fx, gui::touch::kDown, 1058, 332);
+    touch(fx, gui::touch::kUp, 1058, 332);
+    t = texts();
+    CHECK(count(t, "SQUARE") >= 1); // the list is open
+    CHECK(count(t, "SUPERSAW") >= 1);
+}

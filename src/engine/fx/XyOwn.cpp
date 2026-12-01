@@ -68,6 +68,10 @@ float polyBlep(double t, double dt) noexcept
     }
     return 0.0f;
 }
+// The room: Freeverb's comb and all-pass lengths (samples at 44.1 kHz), a short decay, some damping, a little wet.
+constexpr double kRoomCombs[] = {1116.0, 1188.0, 1277.0, 1356.0};
+constexpr double kRoomAllpasses[] = {556.0, 441.0};
+constexpr float kRoomFeedback = 0.78f, kRoomDamp = 0.35f, kRoomWet = 0.12f;
 // SUPERSAW's seven saws: detune in semitones and pan (−1 left … 1 right); the centre one unspread.
 constexpr float kDetune[] = {0.0f, -0.11f, 0.11f, -0.23f, 0.23f, -0.37f, 0.37f};
 constexpr float kPan[] = {0.0f, -0.35f, 0.35f, -0.7f, 0.7f, -1.0f, 1.0f};
@@ -101,6 +105,16 @@ void XyOwnFx::prepare(double sampleRate)
     const auto size = static_cast<std::size_t>(kDelaySeconds * sampleRate_);
     delayL_.assign(size, 0.0f);
     delayR_.assign(size, 0.0f);
+    // The room's lines (Freeverb's tunings at 44.1 kHz, scaled); the right channel's 23 samples longer: width.
+    const double scale = sampleRate_ / 44100.0;
+    for (std::size_t ch = 0; ch < 2; ++ch)
+    {
+        const double spread = ch == 0 ? 0.0 : 23.0;
+        for (std::size_t i = 0; i < 4; ++i)
+            combs_[ch][i].buf.assign(static_cast<std::size_t>((kRoomCombs[i] + spread) * scale), 0.0f);
+        for (std::size_t i = 0; i < 2; ++i)
+            allpasses_[ch][i].buf.assign(static_cast<std::size_t>((kRoomAllpasses[i] + spread) * scale), 0.0f);
+    }
     start(XyOwn::None);
 }
 
@@ -113,6 +127,19 @@ void XyOwnFx::start(XyOwn) noexcept
         phase_[v] = std::fmod(static_cast<double>(v) * 0.618034, 1.0);
     synthHz_ = 0.0f;
     gate_ = 1.0f;
+    for (auto& ch : combs_) // the room is small (≈ 30 k samples): a new play starts it empty
+        for (auto& c : ch)
+        {
+            std::fill(c.buf.begin(), c.buf.end(), 0.0f);
+            c.pos = 0;
+            c.lp = 0.0f;
+        }
+    for (auto& ch : allpasses_)
+        for (auto& a : ch)
+        {
+            std::fill(a.buf.begin(), a.buf.end(), 0.0f);
+            a.pos = 0;
+        }
     write_ = 0; // the line is not cleared (megabytes, on the audio thread): reads past elapsed_ are silence
 
     lenNow_ = 0.0;
@@ -160,6 +187,7 @@ void XyOwnFx::synthBlock(float* l, float* r, const XyOwnBlock& b) noexcept
     const float level = 0.35f * clamp01(b.knob[2]) * clamp01(b.knob[2]);
     const int voices = wave == 0 ? kVoices : 1;
     const float norm = wave == 0 ? 0.42f : 1.0f; // seven saws' sum at about one saw's level
+    float gl[kBlockFrames], gr[kBlockFrames];
     for (int n = 0; n < kBlockFrames; ++n)
     {
         const float hz = from + (to - from) * static_cast<float>(n + 1) / static_cast<float>(kBlockFrames);
@@ -186,9 +214,47 @@ void XyOwnFx::synthBlock(float* l, float* r, const XyOwnBlock& b) noexcept
         }
         sl = svfTick<SvfMode::Low>(svf_[0].ic1, svf_[0].ic2, c, sl * norm);
         sr = svfTick<SvfMode::Low>(svf_[1].ic1, svf_[1].ic2, c, sr * norm);
-        l[n] += level * sl;
-        r[n] += level * sr;
+        gl[n] = level * sl;
+        gr[n] = level * sr;
     }
+    addWithRoom(l, r, gl, gr);
+}
+
+void XyOwnFx::addWithRoom(float* l, float* r, const float* gl, const float* gr) noexcept
+{
+    if (combs_[0][0].buf.empty()) // not prepared: dry
+    {
+        for (int n = 0; n < kBlockFrames; ++n)
+        {
+            l[n] += gl[n];
+            r[n] += gr[n];
+        }
+        return;
+    }
+    float* out[2] = {l, r};
+    const float* in[2] = {gl, gr};
+    for (std::size_t ch = 0; ch < 2; ++ch)
+        for (int n = 0; n < kBlockFrames; ++n)
+        {
+            const float x = in[ch][n] * 0.25f; // into four combs in parallel
+            float y = 0.0f;
+            for (auto& c : combs_[ch])
+            {
+                const float o = c.buf[c.pos];
+                c.lp = o + (c.lp - o) * kRoomDamp;
+                c.buf[c.pos] = x + c.lp * kRoomFeedback;
+                c.pos = c.pos + 1 < c.buf.size() ? c.pos + 1 : 0;
+                y += o;
+            }
+            for (auto& a : allpasses_[ch])
+            {
+                const float o = a.buf[a.pos];
+                a.buf[a.pos] = y + o * 0.5f;
+                a.pos = a.pos + 1 < a.buf.size() ? a.pos + 1 : 0;
+                y = o - y;
+            }
+            out[ch][n] += in[ch][n] + kRoomWet * y;
+        }
 }
 
 float XyOwnFx::readDelay(const std::vector<float>& buf, double back) const noexcept
@@ -214,6 +280,7 @@ void XyOwnFx::process(XyOwn kind, float* l, float* r, const XyOwnBlock& b) noexc
         const auto c = svfCoef(noiseSweepHz(b.knob[0]), 0.7f + 7.3f * clamp01(b.knob[2]), b.sampleRate);
         const float level = 0.5f * clamp01(b.knob[1]) * clamp01(b.knob[1]);
         const bool high = b.option[0] == 0, pinkNoise = b.option[1] == 1;
+        float gl[kBlockFrames], gr[kBlockFrames];
         for (int n = 0; n < kBlockFrames; ++n)
         {
             float w[2] = {noise(), noise()};
@@ -224,9 +291,10 @@ void XyOwnFx::process(XyOwn kind, float* l, float* r, const XyOwnBlock& b) noexc
                                   : svfTick<SvfMode::Band>(svf_[0].ic1, svf_[0].ic2, c, w[0]);
             const float sr = high ? svfTick<SvfMode::High>(svf_[1].ic1, svf_[1].ic2, c, w[1])
                                   : svfTick<SvfMode::Band>(svf_[1].ic1, svf_[1].ic2, c, w[1]);
-            l[n] += level * sl;
-            r[n] += level * sr;
+            gl[n] = level * sl;
+            gr[n] = level * sr;
         }
+        addWithRoom(l, r, gl, gr);
         break;
     }
     case XyOwn::Synth: synthBlock(l, r, b); break;

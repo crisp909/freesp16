@@ -494,6 +494,50 @@ TEST_CASE("xyfx own: SYNTH SWEEP's PITCH (X) sets the note; STEP SEMITONE snaps 
     CHECK(fx.synthHzNow() == Catch::Approx(fb::synthHz(40.0f)).epsilon(0.001));
 }
 
+TEST_CASE("xyfx own: NOISE SWEEP and SYNTH SWEEP ring on in a little room", "[xyfx][own]")
+{
+    namespace fb = engine::fxbank;
+    for (const auto kind : {fb::XyOwn::NoiseSweep, fb::XyOwn::Synth})
+    {
+        fb::XyOwnFx fx;
+        fx.prepare(48000.0);
+        fx.start(kind);
+        fb::XyOwnBlock b;
+        b.sampleRate = 48000.0;
+        b.knob[0] = 0.5f;
+        b.knob[1] = kind == fb::XyOwn::NoiseSweep ? 1.0f : 0.6f; // NOISE SWEEP's LEVEL is Y
+        b.knob[2] = 1.0f;                                        // SYNTH SWEEP's LEVEL; NOISE's RESONANCE
+        float l[engine::kBlockFrames] {}, r[engine::kBlockFrames] {};
+        const auto blockEnergy = [&] {
+            std::fill(l, l + engine::kBlockFrames, 0.0f);
+            std::fill(r, r + engine::kBlockFrames, 0.0f);
+            fx.process(kind, l, r, b);
+            double e = 0.0;
+            for (int n = 0; n < engine::kBlockFrames; ++n)
+                e += static_cast<double>(l[n] * l[n]);
+            return e;
+        };
+        double playing = 0.0;
+        for (int k = 0; k < 1500; ++k) // 2 s; the second half measured
+            playing += k >= 750 ? blockEnergy() : (blockEnergy(), 0.0);
+        // The generator off (LEVEL 0): only the room's tail.
+        (kind == fb::XyOwn::NoiseSweep ? b.knob[1] : b.knob[2]) = 0.0f;
+        double tail = 0.0;
+        for (int k = 0; k < 75; ++k) // its first 100 ms
+            tail += blockEnergy();
+        const double db = 10.0 * std::log10((tail / 75.0) / (playing / 750.0));
+        CHECK(db > -26.0); // a little room: about 18 dB under the sound …
+        CHECK(db < -12.0); // … not a wash
+        double late = 0.0;
+        for (int k = 0; k < 3000; ++k) // 4 s on: gone
+            late = blockEnergy();
+        CHECK(late < 1e-9 * playing);
+        // A new play starts the room empty.
+        fx.start(kind);
+        CHECK(blockEnergy() == 0.0);
+    }
+}
+
 TEST_CASE("xyfx own: SYNTH SWEEP's SUPERSAW is wide; CUTOFF (Y) brightens it", "[xyfx][own]")
 {
     namespace fb = engine::fxbank;
