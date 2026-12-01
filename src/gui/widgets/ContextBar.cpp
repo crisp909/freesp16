@@ -6,6 +6,7 @@
 #include "gui/widgets/TrackTile.h"
 
 #include <cstdio>
+#include <iterator>
 
 namespace gui
 {
@@ -164,17 +165,19 @@ void ContextBar::build(DrawList& dl, const UiContext& ctx) const
     {
     case ContextBarKind::Menu:
     {
-        static constexpr std::string_view captions[] = {"TRACKS", "MIXER", "ARRANGER", "UTILITY"};
-        static constexpr glyph::Kind icons[] = {glyph::Kind::Tracks, glyph::Kind::Mixer, glyph::Kind::Arranger,
-                                                glyph::Kind::Utility};
-        for (int i = 0; i < 4; ++i)
+        static constexpr std::string_view captions[] = {"TRACKS", "MIXER", "XY FX", "ARRANGER", "UTILITY"};
+        static constexpr glyph::Kind icons[] = {glyph::Kind::Tracks, glyph::Kind::Mixer, glyph::Kind::XyPad,
+                                                glyph::Kind::Arranger, glyph::Kind::Utility};
+        static_assert(std::size(captions) == L::menuCount);
+        for (int i = 0; i < L::menuCount; ++i)
         {
             const auto r = L::menuButton(i);
             const bool sel = m.menuSelected == i;
             dl.fill(r, itemFill(p, sel, m.pressed == Menu0 + i), tk::radiusM);
             if (sel)
                 selectedBar(dl, p, r);
-            glyph::draw(dl, icons[i], r.x + 40, r.y + 12, tk::sizeIcon, sel ? p.accent : p.text1);
+            glyph::draw(dl, icons[i], r.x + (r.w - tk::sizeIcon) / 2, r.y + 12, tk::sizeIcon,
+                        sel ? p.accent : p.text1);
             dl.text(r.x + r.w / 2, r.y + 54, Align::Centre,
                     fitStyle(ctx.measure, {TextStyleId::Label, TextStyleId::Caption}, captions[i], r.w - 8),
                     sel ? p.accent : p.text1, captions[i]);
@@ -253,7 +256,7 @@ ContextBar::Item ContextBar::hit(float x, float y) const noexcept
     switch (model_.kind)
     {
     case ContextBarKind::Menu:
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < L::menuCount; ++i)
             if (in(L::menuButton(i), x, y))
                 return static_cast<Item>(Menu0 + i);
         break;

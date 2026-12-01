@@ -55,6 +55,7 @@ public:
         Menu1,
         Menu2,
         Menu3,
+        Menu4,
         TrackBox,
         TrackType,
         Bypass,

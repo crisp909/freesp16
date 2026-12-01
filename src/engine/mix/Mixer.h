@@ -5,8 +5,8 @@
 //                         GainLaw × 0.5) → fader (GainLaw) → main bus / send bus; ramps 100 samples
 //   send (step 10):       send bus → Send FX hook (null = Send FX Off = the return is silence) → return fader
 //   master (step 11):     main bus → Master FX hook → + send return (after the master FX) → + input monitor →
-//                         master fader → + aux (preview, metronome) → master soft limiter (optional, default off) →
-//                         meter → output trim (MIX-060) → BlockBuffers::master
+//                         XY FX hook (freesp16) → master fader → + aux (preview, metronome) → master soft limiter
+//                         (optional, default off) → meter → output trim (MIX-060) → BlockBuffers::master
 //
 // Threads: the constructor and prepare() off the audio thread; every other member on the audio thread (the engine
 // applies the setters at block start, the note router calls applyLocks / hardMute before process()). Performance:
@@ -42,6 +42,7 @@ struct Hooks // null = no FX; the FX slot bank installs them (virtual per block 
     std::array<BusInsert*, kTracks> insert {}; // track: source → insert → pan
     BusInsert* sendFx = nullptr;               // null = Send FX Off = the return is silence (audio-engine.md)
     BusInsert* masterFx = nullptr;             // null = pass-through
+    BusInsert* xyFx = nullptr;                 // XY FX (freesp16): after return + monitor, before the fader
 };
 
 struct StripParams // per [scene][track]

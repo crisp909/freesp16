@@ -11,5 +11,6 @@ namespace frame
 {
 void registerProjectViews(UiRouter&, AppContext&);
 void registerRenderViews(UiRouter&, AppContext&);
+void registerXyFxViews(UiRouter&, AppContext&); // XY FX (freesp16)
 } // namespace frame
 } // namespace app

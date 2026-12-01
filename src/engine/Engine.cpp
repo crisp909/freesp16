@@ -66,6 +66,10 @@ void Engine::prepare(const EngineConfig& config) // rt-ok: message thread (alloc
     ribbon_.prepare(fs);
     fx_.build(::fx::EffectRegistry::builtin(), {}, config.fxInstances);
     fx_.prepare(fs, kBlockFrames);
+    xyFx_.build(::fx::EffectRegistry::builtin()); // XY FX (freesp16): its own Master processors
+    xyFx_.prepare(fs, kBlockFrames);
+    xyFx_.setContext(&fx_.context());
+    xyFx_.setBlock(&ctx_); // LOOPER: the transport's grid
     slots_.attach(&sources_, &fx_, &mixer_);
     outputs_.prepare(fs);
     outputs_.setTopology(config.topology);
@@ -590,6 +594,7 @@ void Engine::stepTracks() noexcept
     using model::input::kInReturnL, model::input::kInReturnR;
     afs_.beginBlock(filterSendPort_, b.inputs[kInReturnL], b.inputs[kInReturnR]);
     afs_.wrapHooks(hooks_);
+    hooks_.xyFx = &xyFx_;
     slots_.setKeepAlive(afs_.keepAliveMask());
     slots_.process(b, hooks_);
 }

@@ -34,7 +34,8 @@ using Kind = hal::ControlEvent::Kind;
 using hal::Control;
 
 // Fixed-area targets (UID-305, UI-206/207): the screen ids the screens register.
-constexpr std::string_view kMenuTargets[] = {"trackSetting", "mixer", "arranger", "utility"};
+constexpr std::string_view kMenuTargets[] = {"trackSetting", "mixer", "xyfx", "arranger", "utility"};
+constexpr int kArrangerMenu = 3; // XY FX (freesp16) sits between MIXER and ARRANGER
 constexpr std::string_view kProject = "project", kSceneManager = "sceneManager", kBpmQuantize = "bpmQuantize",
                            kTrackType = "track.type", kUtility = "utility";
 constexpr int kMaxPopupDepth = 2; // UID-914 (a Message may stack above, errors only)
@@ -48,7 +49,7 @@ std::string_view jumpTarget(Control c, bool shift) noexcept
     switch (c)
     {
     case sp16::Control::ExtMixer:
-        return shift ? kMenuTargets[2] : kMenuTargets[1];
+        return shift ? kMenuTargets[kArrangerMenu] : kMenuTargets[1];
     case sp16::Control::ExtUtility:
         return shift ? kMenuTargets[0] : kUtility;
     case sp16::Control::ExtProject:
@@ -445,7 +446,7 @@ void Shell::updateFrameModels(double nowMs)
     cb.sceneDimmed = state_.sceneLocked; // UI-206
     cb.menuSelected = -1;
     for (const auto id : nav_.path())
-        for (int i = 0; i < 4; ++i) // lint-ok: the four fixed-area menu targets
+        for (int i = 0; i < static_cast<int>(std::size(kMenuTargets)); ++i)
             if (id == kMenuTargets[i])
                 cb.menuSelected = i;
     const auto& tr = state_.selected();
@@ -770,6 +771,7 @@ void Shell::contextAction(ContextBar::Item item)
     case ContextBar::Menu1:
     case ContextBar::Menu2:
     case ContextBar::Menu3:
+    case ContextBar::Menu4:
     {
         const auto target = kMenuTargets[item - ContextBar::Menu0];
         if (item == ContextBar::Menu0 && current != Navigator::kRoot) // TRACKS: HOME from everywhere but HOME

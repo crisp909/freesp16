@@ -37,7 +37,8 @@ enum class Kind : std::uint8_t
     Midi,
     Pads,
     Speaker,
-    Display
+    Display,
+    XyPad // XY FX (freesp16): a pad with its crosshair and the finger
 };
 
 // A straight stroke of `width` lpx from (x1, y1) to (x2, y2) with round caps.

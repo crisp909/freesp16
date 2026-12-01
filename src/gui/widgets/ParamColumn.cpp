@@ -22,10 +22,10 @@ RectF ParamColumn::bounds() const noexcept
 
 void ParamColumn::build(DrawList& dl, const UiContext& ctx) const
 {
-    draw(dl, ctx, index_, model_);
+    draw(dl, ctx, index_, model_, ! model_.subReadout.empty());
 }
 
-void ParamColumn::draw(DrawList& dl, const UiContext& ctx, int index0, const ParamColumnModel& c)
+void ParamColumn::draw(DrawList& dl, const UiContext& ctx, int index0, const ParamColumnModel& c, bool tight)
 {
     if (c.spec == nullptr)
         return; // empty: nothing drawn (UID-003 keeps the column's place, UID-311 keeps the strip)
@@ -59,13 +59,14 @@ void ParamColumn::draw(DrawList& dl, const UiContext& ctx, int index0, const Par
             c.locked ? p.mod : (grey ? p.text3 : p.text1), value);
     if (c.touched)
         dl.fill({x + 64, L::columnUnderlineY, 80, 2}, p.accent, 1);
+    tight = tight || ! c.subReadout.empty(); // the track and the sub-readout move up together (Layout.h)
     if (! c.subReadout.empty())
-        dl.text(cx, L::columnSubY, Align::Centre, TextStyleId::Caption, p.text2, c.subReadout);
+        dl.text(cx, L::columnSubTightY, Align::Centre, TextStyleId::Caption, p.text2, c.subReadout);
     if (c.readOnly)
         return;
 
     // Value track 128 × 2 at x + 40 … x + 168.
-    const float tx = x + 40, tw = 128, ty = L::columnTrackY;
+    const float tx = x + 40, tw = 128, ty = tight ? L::columnTrackTightY : L::columnTrackY;
     if (s.kind == ColumnSpec::Kind::Bool)
         return;
     dl.fill({tx, ty, tw, 2}, p.borderStrong, 1);

@@ -211,6 +211,12 @@ void draw(DrawList& dl, Kind kind, float x, float y, float size, std::uint32_t c
         p.l(12, 17, 12, 21);
         p.l(7, 21, 17, 21);
         break;
+    case Kind::XyPad:
+        p.poly({3, 3, 21, 3, 21, 21, 3, 21}, true);
+        p.l(14, 6, 14, 18);
+        p.l(6, 10, 18, 10);
+        p.dot(14, 10, 2.6f);
+        break;
     }
 }
 } // namespace gui::glyph

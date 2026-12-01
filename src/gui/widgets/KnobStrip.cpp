@@ -49,8 +49,11 @@ void KnobStrip::build(DrawList& dl, const UiContext& ctx) const
     for (int n = 1; n < core::kKnobs; ++n)
         if (model_.groupMask & (1u << n))
             draw::vline(dl, L::columnX(n), L::separatorY0, L::separatorY1, p.borderStrong);
+    bool tight = false; // a sub-readout anywhere: every column's track sits right under its value (level rows)
+    for (const auto& c : model_.columns)
+        tight = tight || ! c.subReadout.empty();
     for (int n = 0; n < core::kKnobs; ++n)
-        ParamColumn::draw(dl, ctx, n, model_.columns[static_cast<std::size_t>(n)]);
+        ParamColumn::draw(dl, ctx, n, model_.columns[static_cast<std::size_t>(n)], tight);
 }
 
 bool KnobStrip::dirty(double nowMs) const

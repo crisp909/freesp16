@@ -39,7 +39,9 @@ public:
     // Whether turning encoder n should change this column.
     bool editable() const noexcept { return model_.spec != nullptr && ! model_.disabled && ! model_.readOnly; }
 
-    static void draw(DrawList&, const UiContext&, int index0, const ParamColumnModel&);
+    // tight (freesp16): the track and a sub-readout right under the value (layout::columnTrackTightY); a strip with a
+    // sub-readout anywhere draws all its columns so: their rows stay level, the sub-readout clear of the edge.
+    static void draw(DrawList&, const UiContext&, int index0, const ParamColumnModel&, bool tight = false);
 
 private:
     int index_;

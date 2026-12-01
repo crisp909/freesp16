@@ -9,6 +9,8 @@
 //   bridge_drain_512           512 parameter messages through the bridge in one block (a burst, e.g. a scene load)
 //   engine_afs_master_loop     engine_empty with the analog filter ACTIVE on MASTER through the loop (FILTER SEND
 //                              and the return present, DRIVE up): the slot's copies, drive and OVER meter (+3 k)
+//   engine_xyfx_reverb         engine_empty with XY FX played (REVERB): one Master-slot effect + the crossfade
+//   engine_xyfx_looper         engine_empty with XY FX's LOOPER played (interpolated read, the wrap crossfade)
 #include "bench/harness/Bench.h"
 
 #include "dsp/SampleBuffer.h"
@@ -190,6 +192,45 @@ BENCH(engine_afs_master_loop, 18000)
     io.io.in = in.data();
     io.io.numIn = 4;
     for (int i = 0; i < 8; ++i) // past the switch's dip and the send's fade-in
+        e->process(io.io);
+    state.run([&] {
+        e->process(io.io);
+        bench::doNotOptimize(io.bufs[0][3]);
+    });
+}
+
+// XY FX (freesp16): engine_empty with XY FX played (REVERB, a finger on the pad): one Master-slot reverb and the
+// crossfade on the master bus (idle it is two peak scans, inside engine_empty).
+BENCH(engine_xyfx_reverb, 37000)
+{
+    auto e = std::make_unique<Engine>();
+    e->prepare(engine::EngineConfig {});
+    using F = engine::fxbank::XyField;
+    e->xyFx().onField(F::Effect, static_cast<float>(engine::fxbank::xyIndexOf("REVERB")));
+    e->xyFx().onField(F::Touch, 1.0f);
+    e->xyFx().onField(F::X, 0.7f);
+    Io io;
+    for (int i = 0; i < 8; ++i) // engaged and faded in
+        e->process(io.io);
+    state.run([&] {
+        e->process(io.io);
+        bench::doNotOptimize(io.bufs[0][3]);
+    });
+}
+
+// XY FX's LOOPER (freesp16): engine_empty with the LOOPER played at 0.5× (the slowest read: interpolated, the wrap
+// crossfade every quarter beat): the ring write and the loop read on the master bus.
+BENCH(engine_xyfx_looper, 19500)
+{
+    auto e = std::make_unique<Engine>();
+    e->prepare(engine::EngineConfig {});
+    using F = engine::fxbank::XyField;
+    e->xyFx().onField(F::Effect, static_cast<float>(engine::fxbank::xyIndexOf("LOOPER")));
+    e->xyFx().onField(F::X, 0.2f);
+    e->xyFx().onField(F::Y, 0.8f);
+    e->xyFx().onField(F::Touch, 1.0f);
+    Io io;
+    for (int i = 0; i < 8; ++i)
         e->process(io.io);
     state.run([&] {
         e->process(io.io);

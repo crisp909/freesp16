@@ -457,7 +457,9 @@ void EngineBridge::applyControl(Engine& e, const ControlMsg& m) noexcept
     {
         case ControlId::PadMode: e.router().setPadMode(static_cast<notes::PadMode>(v)); break;
         case ControlId::SelectedTrack: e.router().setSelected(m.a); break;
-        case ControlId::Shift: e.router().setShift(m.flag); break;
+        case ControlId::Shift:
+            e.router().setShift(m.flag);
+            break;
         case ControlId::Erase: e.sequencer().setErase(m.a, m.flag); break;
         case ControlId::RecordArm: e.sequencer().setRecordArmed(m.flag); break;
         case ControlId::Metronome: e.transport().setMetronome(m.flag); break;
@@ -477,7 +479,12 @@ void EngineBridge::applyControl(Engine& e, const ControlMsg& m) noexcept
         case ControlId::RibbonMode: e.ribbon().setMode(static_cast<mod::RibbonMode>(v)); break;
         case ControlId::RibbonHold: e.ribbon().setHold(m.flag); break;
         case ControlId::RibbonApplyTo: e.ribbon().setApplyTo(static_cast<mod::RibbonApplyTo>(v)); break;
-        case ControlId::RibbonStrip: e.ribbon().onStrip(v, m.flag); break;
+        case ControlId::RibbonStrip:
+            if (e.xyFx().stripEnabled()) // XY FX plays the strip instead of the ribbon (freesp16)
+                e.xyFx().onStrip(v, m.flag);
+            else
+                e.ribbon().onStrip(v, m.flag);
+            break;
         case ControlId::RibbonItemTarget:
         case ControlId::RibbonItemRange:
         {
@@ -525,6 +532,10 @@ void EngineBridge::applyControl(Engine& e, const ControlMsg& m) noexcept
         case ControlId::LiveNudge: smp.live().setNudge(v); break;
         case ControlId::LiveTakeReady: smp.live().takeReady(m.a, static_cast<std::uint32_t>(m.value)); break;
         case ControlId::LiveUnload: smp.live().unload(m.a); break;
+        case ControlId::Xy:
+            if (m.a < static_cast<int>(fxbank::XyField::Count))
+                e.xyFx().onField(static_cast<fxbank::XyField>(m.a), m.value, m.b);
+            break;
         case ControlId::Count: break;
     }
 }
