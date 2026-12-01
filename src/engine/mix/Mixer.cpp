@@ -1,4 +1,5 @@
 #include "engine/mix/Mixer.h"
+#include "engine/mix/Xfader.h"
 
 #include <algorithm>
 
@@ -420,6 +421,8 @@ void Mixer::stripTrack(int t, BlockBuffers& b, const Hooks& h, bool active) noex
     }
     if (h.insert[ti] != nullptr)
         h.insert[ti]->process(blk.l, blk.r);
+    if (h.xfader != nullptr)
+        h.xfader->process(t, blk.l, blk.r);
 
     kernels::StripArgs a;
     a.l = blk.l;

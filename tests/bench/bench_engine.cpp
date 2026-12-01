@@ -9,6 +9,8 @@
 //   bridge_drain_512           512 parameter messages through the bridge in one block (a burst, e.g. a scene load)
 //   engine_afs_master_loop     engine_empty with the analog filter ACTIVE on MASTER through the loop (FILTER SEND
 //                              and the return present, DRIVE up): the slot's copies, drive and OVER meter (+3 k)
+//   engine_16_voices_xfader    engine_16_voices with XFADER in the middle and both groups' HP on (a biquad and a
+//                              gain ramp per track)
 #include "bench/harness/Bench.h"
 
 #include "dsp/SampleBuffer.h"
@@ -104,6 +106,29 @@ BENCH(engine_16_voices, 111000)
 {
     auto e = std::make_unique<Engine>();
     e->prepare(engine::EngineConfig {});
+    auto* buf = stereoSine();
+    Io io;
+    {
+        engine::bridge::EngineBridge b(*e);
+        voices(*e, b, buf, 1, io);
+        state.run([&] {
+            e->process(io.io);
+            bench::doNotOptimize(io.bufs[0][3]);
+        });
+    }
+    e.reset();
+    dsp::freeSampleBuffer(buf);
+}
+
+// XFADER (freesp16): engine_16_voices with the crossfader in the middle (every track's gain ramps) and HP A / HP B on.
+BENCH(engine_16_voices_xfader, 131000)
+{
+    auto e = std::make_unique<Engine>();
+    e->prepare(engine::EngineConfig {});
+    using F = engine::mix::XfField;
+    e->xfader().onField(F::Pos, 0.5f);
+    e->xfader().onField(F::HpA, 40.0f);
+    e->xfader().onField(F::HpB, 60.0f);
     auto* buf = stereoSine();
     Io io;
     {

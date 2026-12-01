@@ -38,6 +38,7 @@
 #include "engine/afs/AnalogFilterSlot.h"
 #include "engine/fx/FxPlugin.h"
 #include "engine/fx/FxSlotBank.h"
+#include "engine/mix/Xfader.h"
 #include "engine/midi_rt/MidiStage.h"
 #include "engine/mix/Mixer.h"
 #include "engine/mix/OutputRouterStage.h"
@@ -146,6 +147,10 @@ struct UiFeed
     bool syncLost = false;                  // the followed source is lost now (the transport keeps its tempo)
     std::int32_t periodFrames = 0;          // the device's period (the audio input's latency estimate)
     std::int32_t leadFrames = 0;            // frames from render to heard (the output latency; 0 = unknown)
+    // XFADER (freesp16): the fader 0 = A … 1 = B, AUTO running and its progress 0–1, each track's crossfade gain.
+    float xfadePos = 0.0f, xfadeProgress = 0.0f;
+    bool xfadeAuto = false, xfadeEngaged = false;
+    std::array<float, kTracks> xfadeGain {};
 };
 static_assert(std::is_trivially_copyable_v<UiFeed>);
 
@@ -192,6 +197,7 @@ public:
     afs::AnalogFilterSlot& analogFilter() noexcept { return afs_; }
     fxbank::FxSlotBank& fx() noexcept { return fx_; }
     const fxbank::FxSlotBank& fx() const noexcept { return fx_; }
+    mix::Xfader& xfader() noexcept { return xfader_; }
     voice::stretch::StretcherBank& stretchBank() noexcept { return stretch_; }
     mix::Mixer& mixer() noexcept { return mixer_; }
     mix::TrackSlots& tracks() noexcept { return slots_; }
@@ -332,6 +338,7 @@ private:
     mod::MotionPlayer motion_;
     mod::Ribbon ribbon_;
     fxbank::FxSlotBank fx_;
+    mix::Xfader xfader_; // XFADER (freesp16)
     mix::Hooks hooks_ {};
     afs::AnalogFilterSlot afs_;
     std::array<afs::AfsConfig, kScenes> afsScenes_ {};

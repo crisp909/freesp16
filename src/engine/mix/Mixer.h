@@ -37,11 +37,14 @@ public:
     virtual void process(float* l, float* r) noexcept = 0; // one 64-frame block in place
 };
 
+class Xfader;
+
 struct Hooks // null = no FX; the FX slot bank installs them (virtual per block only)
 {
     std::array<BusInsert*, kTracks> insert {}; // track: source → insert → pan
     BusInsert* sendFx = nullptr;               // null = Send FX Off = the return is silence (audio-engine.md)
     BusInsert* masterFx = nullptr;             // null = pass-through
+    Xfader* xfader = nullptr;            // XFADER (freesp16): per track after its insert, before its fader
 };
 
 struct StripParams // per [scene][track]

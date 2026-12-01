@@ -11,5 +11,6 @@ namespace frame
 {
 void registerProjectViews(UiRouter&, AppContext&);
 void registerRenderViews(UiRouter&, AppContext&);
+void registerXfaderViews(UiRouter&, AppContext&); // XFADER (freesp16)
 } // namespace frame
 } // namespace app

@@ -66,6 +66,7 @@ void Engine::prepare(const EngineConfig& config) // rt-ok: message thread (alloc
     ribbon_.prepare(fs);
     fx_.build(::fx::EffectRegistry::builtin(), {}, config.fxInstances);
     fx_.prepare(fs, kBlockFrames);
+    xfader_.prepare(fs);   // XFADER (freesp16)
     slots_.attach(&sources_, &fx_, &mixer_);
     outputs_.prepare(fs);
     outputs_.setTopology(config.topology);
@@ -121,6 +122,7 @@ void Engine::installScene(const scene::SceneImage& im) noexcept
         switcher_.setPatternLength(s, p, im.patternLength[static_cast<std::size_t>(p)]);
         switcher_.setPatternMuteSolo(s, p, im.patternMute[static_cast<std::size_t>(p)],
                                      im.patternSolo[static_cast<std::size_t>(p)]);
+        xfader_.setGroups(s, p, im.patternXfadeB[static_cast<std::size_t>(p)]);
     }
     switcher_.setSceneBpm(s, im.bpm);
     outputs_.set(mix::RoutingParam::AssignMode, sceneScope, static_cast<float>(im.assignMode));
@@ -422,6 +424,12 @@ void Engine::publishFeed() noexcept
     feedAcc_.playing = transport_.playing();
     feedAcc_.scene = b_->timing.scene;
     feedAcc_.pattern = b_->timing.pattern;
+    feedAcc_.xfadePos = xfader_.position();
+    feedAcc_.xfadeAuto = xfader_.autoRunning();
+    feedAcc_.xfadeEngaged = xfader_.engaged();
+    feedAcc_.xfadeProgress = xfader_.autoProgress();
+    for (int t = 0; t < kTracks; ++t)
+        feedAcc_.xfadeGain[static_cast<std::size_t>(t)] = xfader_.gain(t);
     feedAcc_.pendingScene = switcher_.state().pendingScene;
     feedAcc_.pendingPattern = switcher_.state().pendingPattern;
     const auto row = arranger_.playing();
@@ -590,6 +598,11 @@ void Engine::stepTracks() noexcept
     using model::input::kInReturnL, model::input::kInReturnR;
     afs_.beginBlock(filterSendPort_, b.inputs[kInReturnL], b.inputs[kInReturnR]);
     afs_.wrapHooks(hooks_);
+    {
+        const int ps = b.timing.scene, pp = b.timing.pattern;
+        xfader_.beginBlock(ps, pp, ctx_, static_cast<double>(switcher_.patternLength(ps, pp)) * seq::kQuartersPerStep);
+        hooks_.xfader = &xfader_;
+    }
     slots_.setKeepAlive(afs_.keepAliveMask());
     slots_.process(b, hooks_);
 }
