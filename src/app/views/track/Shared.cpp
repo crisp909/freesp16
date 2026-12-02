@@ -70,6 +70,19 @@ int Shared::playStep(int length, float* fraction) const noexcept
     return static_cast<int>(((static_cast<long long>(whole) % len) + len) % len) + 1;
 }
 
+int Shared::trackPlayStep(int patternLength, int ownSteps, float* fraction) const noexcept
+{
+    const int step = playStep(patternLength, fraction);
+    if (step <= 0 || ownSteps <= 0)
+        return step;
+    const auto feed = ctx.engine->feed();
+    // The run step: the pass's number × the pattern's length + the steps heard since its start (negative just after
+    // a wrap while the output latency still plays the previous pass's last step).
+    const auto steps = static_cast<long long>(std::floor((feed.heardPpq - feed.patternStartPpq) * 4.0));
+    const long long run = feed.patternPass * patternLength + steps, own = ownSteps;
+    return static_cast<int>((run % own + own) % own) + 1;
+}
+
 void Shared::toast(std::string_view text) const
 {
     if (ctx.host != nullptr)

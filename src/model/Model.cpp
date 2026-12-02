@@ -15,6 +15,12 @@ namespace model
 #undef APP_FIELD
 #undef APP_MODEL_END
 
+int Pattern::trackSteps(int t) const noexcept
+{
+    const int own = t >= 0 && t < core::kTracks ? trackLength[static_cast<std::size_t>(t)] : 0;
+    return std::clamp(own > 0 ? own : length, 1, core::kStepsPerPattern);
+}
+
 const StepLock* Pattern::lock(int step, int track, LockSlot slot) const noexcept
 {
     const StepLock key {static_cast<std::uint8_t>(step), static_cast<std::uint8_t>(track), slot, 0.0, {}};

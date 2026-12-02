@@ -9,7 +9,9 @@
 //   SCENE            toggles SCENE mode: the keys show the 16 scenes; a scene key shows that scene's patterns, a
 //                    pattern key commits scene + pattern; leaving without one sends nothing (SCN-027).
 //   SHIFT + PATTERN  pattern-length mode (A p.89): BAR key n = n bars; step key k = (bars − 1) × 16 + k in the last
-//                    bar of the current length, 4–64 (SCN-011; manual A p.83); PATTERN leaves.
+//                    bar of the current length, 4–64 (SCN-011; manual A p.83); PATTERN leaves. With a pad held
+//                    (freesp16 TRACK LENGTH) the keys set that track's length instead, 1–64, and show it: the BAR keys
+//                    its bars, the step keys of its last bar lit up to its last step in the track's colour.
 //   step entry       no mode on and the screen does not take the step keys: a short press of step key n toggles a
 //                    trigger of the selected track on step (bar × 16 + n) of the current pattern (SEQ-040). Holding the
 //                    key and turning a knob writes a lock instead (the shell's UID-166); its release then does not
@@ -43,6 +45,8 @@ public:
     void sceneKey(bool pressed);
     void patternKey(bool pressed, bool shift);
     void padWhilePatternHeld() noexcept { patternUsed_ = true; }
+    // A pad press / release (track 0–15): held in length mode, the keys set that track's length.
+    void pad(int track, bool pressed) noexcept;
     // A step key (1–16) press / release; true = the surface took it (a mode is on: nothing else may act on it).
     bool stepKey(int key, bool pressed);
     // A BAR key (1–4) press; true = taken.
@@ -57,11 +61,13 @@ public:
     int shownScene() const noexcept;
 
     // The step, SCENE / PATTERN and BAR key lamps (playStep: 0-based step of the current pattern, −1 = not playing).
-    void lamps(LampFrame&, int playStep, double beatPhase, bool playing) const noexcept;
+    // runStep: the run step (TRACK LENGTH's free-running tracks), −1 = the pattern's step.
+    void lamps(LampFrame&, int playStep, double beatPhase, bool playing, long long runStep = -1) const noexcept;
 
 private:
     void select(int scene, int pattern);
-    int bars() const noexcept;
+    int bars() const noexcept;      // the pattern's bars (length mode) or the selected track's (step entry)
+    int trackBars(int track) const noexcept;
 
     domain::Performer& perf_;
     ShellPort& shell_;
@@ -70,6 +76,7 @@ private:
     int chosenScene_ = 0;
     bool patternDown_ = false, patternUsed_ = false;
     int heldStep_ = 0; // step entry: the key held (1–16), 0 = none
+    int heldPad_ = -1; // length mode: the pad held (track 0–15), −1 = none
     bool lockWritten_ = false, added_ = false; // added_: the held key's press set its trigger
 };
 } // namespace surface

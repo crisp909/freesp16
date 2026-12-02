@@ -494,3 +494,76 @@ TEST_CASE("seq.record: a hit heard before a PATTERN switch and taken after it go
     CHECK(rec[0].pattern == 1);
     CHECK(rec[0].step == 2);
 }
+
+TEST_CASE("seq.trackLength: a 3-step track runs free across a 16-step pattern's passes (freesp16)", "[seq]")
+{
+    Rig r;
+    auto p = pattern(16, 0, {0}); // lint-ok: steps
+    p.trackLength[0] = 3;         // track 1: 3 steps
+    p.cells[1][0] = {model::Trig::Full, 100, 0, 0}; // track 2: the pattern's 16
+    r.setPattern(0, 0, p);
+    r.clock.play();
+    r.runUntilPpq(5.01);
+    // Run steps 0, 3, … 15, 18: not step 1 again at the pass's start (16 mod 3 = 1), the 3 against 16 drifts.
+    const auto ons = r.of(NoteKind::On, 0);
+    REQUIRE(ons.size() == 7);
+    for (int k = 0; k < 7; ++k)
+        CHECK(ons[static_cast<std::size_t>(k)].frame == frameOf(0.75 * k));
+    CHECK(r.of(NoteKind::On, 1).size() == 2); // the pattern's own: steps 1 of both passes
+}
+
+TEST_CASE("seq.trackLength: a 5-step track's steps come round in order; ERASE and recording use its own step",
+          "[seq][record]")
+{
+    Rig r;
+    auto p = pattern(16, 2, {}); // lint-ok: steps
+    p.trackLength[2] = 5;
+    for (const int s : {0, 1, 2, 3, 4})
+        p.cells[2][static_cast<std::size_t>(s)] = {model::Trig::Full, static_cast<std::uint8_t>(10 + s), 0, 0};
+    r.setPattern(0, 0, p);
+    r.seq.setRecordArmed(true);
+    r.seq.setRecordQuantize(model::QuantizeUnit::Step);
+    r.clock.play();
+    r.runUntilPpq(8.0 - 1e-3); // two passes: run steps 0–31
+    const auto ons = r.of(NoteKind::On, 2);
+    REQUIRE(ons.size() == 32);
+    for (int g = 0; g < 32; ++g)
+        CHECK(ons[static_cast<std::size_t>(g)].e.velocity == 10 + g % 5);
+    // ERASE through run steps 33–35: the track's steps 3, 4, 0.
+    r.runUntilPpq(8.0 + 33 * 0.25 - 32 * 0.25 - 0.1);
+    r.seq.setErase(2, true);
+    r.runUntilPpq(8.0 + 3 * 0.25 + 0.1);
+    r.seq.setErase(2, false);
+    const auto erased = r.events.of(EngineEvent::Kind::ErasedStep);
+    REQUIRE(erased.size() == 3);
+    CHECK(erased[0].step == 3);
+    CHECK(erased[1].step == 4);
+    CHECK(erased[2].step == 0);
+    // A hit on the pass's step 8 (run step 32 + 7 = 39): the track's step 39 mod 5 = 4.
+    r.events.events.clear();
+    r.runUntilPpq(8.0 + 7 * 0.25 - 3 * engine::kBlockFrames * r.clock.ppqPerFrame());
+    r.step({{.pad = 2, .track = 2, .velocity = 90}});
+    const auto rec = r.events.of(EngineEvent::Kind::RecordedHit);
+    REQUIRE(rec.size() == 1);
+    CHECK(rec[0].step == 4);
+}
+
+TEST_CASE("seq.trackLength: buildPattern keeps the cells and passes a track's own length", "[seq]")
+{
+    model::Pattern p;
+    p.length = 16;
+    p.trackLength[2] = 5;
+    p.trackLength[3] = 16; // the pattern's: still its own (set through the domain, it would be 0)
+    p.cells[2][1] = {model::Trig::Full, 90, 6, 0};
+    const auto* d = engine::seq::buildPattern(p);
+    CHECK(d->trackLength[2] == 5);
+    CHECK(d->trackLength[3] == 16);
+    CHECK(d->trackLength[0] == 0);
+    CHECK((d->triggerMask[2] >> 1 & 1u) == 1u);
+    CHECK((d->triggerMask[2] >> 6 & 1u) == 0u); // not unrolled: the sequencer picks the step
+    engine::seq::destroyPattern(d);
+    CHECK(p.trackSteps(2) == 5);
+    CHECK(p.trackSteps(0) == 16);
+    CHECK(p.trackStep(2, 23) == 3);  // run step 23 of a 5-step track
+    CHECK(p.trackStep(0, 23) == 7);  // a track without its own: the pattern's step
+}

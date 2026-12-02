@@ -1,5 +1,5 @@
 // SEQUENCE (sequence/Commands.md): view "sequence" (the selected track's cells of the current pattern, the playing
-// step) and the commands seq.shift, seq.confirmClear, seq.quantize over
+// step) and the commands seq.shift, seq.trackLength, seq.confirmClear, seq.quantize over
 // domain/StepEdits.
 #include "app/views/track/TrackShared.h"
 
@@ -49,7 +49,9 @@ struct SequencePart
         const auto& pat = scene.patterns[static_cast<std::size_t>(sh.pattern())];
         const int t = sh.track();
         const auto& seq = scene.tracks[static_cast<std::size_t>(t)].seq;
-        view.length = std::clamp(pat.length, core::kMinPatternSteps, core::kStepsPerPattern);
+        view.patternLength = std::clamp(pat.length, core::kMinPatternSteps, core::kStepsPerPattern);
+        view.trackLength = pat.trackLength[static_cast<std::size_t>(t)];
+        view.length = pat.trackSteps(t);
         const auto& cells = pat.cells[static_cast<std::size_t>(t)];
         for (int s = 0; s < core::kStepsPerPattern; ++s)
         {
@@ -75,7 +77,8 @@ struct SequencePart
             else if (l.slot == model::LockSlot::RetriggerSpeed)
                 v.retrigSpeed = value;
         }
-        view.playStep = sh.playStep(view.length, &view.playFraction);
+        // The pattern's step, then the track's: the pattern is the master clock (TRACK LENGTH).
+        view.playStep = sh.trackPlayStep(view.patternLength, view.trackLength > 0 ? view.length : 0, &view.playFraction);
         return &view;
     }
 
@@ -127,6 +130,9 @@ void registerSequence(UiRouter& r, Shared& sh)
     r.addCommand("seq.shift", [part](const gui::UiCommand& c) {
         domain::shiftSteps(part->sh.bus(), part->at(c.a), c.b < 0 ? -1 : std::clamp(c.b, 0, 3), c.c);
         return true;
+    });
+    r.addCommand("seq.trackLength", [part](const gui::UiCommand& c) { // a = track, b = 1–64 steps, 0 = PATTERN
+        return domain::setTrackLength(part->sh.bus(), part->at(c.a), c.b);
     });
     r.addCommand("seq.confirmClear", [part](const gui::UiCommand& c) { return part->confirmClear(c); });
     r.addCommand("seq.quantize", [part](const gui::UiCommand& c) {

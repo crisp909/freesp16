@@ -127,6 +127,9 @@ public:
     std::uint64_t offsForced() const noexcept { return offsForced_; } // Offs sent early because the heap was full
     std::int64_t clock() const noexcept { return clock_; }           // absolute frame of the next block
 
+    // The current run's pass (0 from a start or a pattern change): the UI's TRACK LENGTH playheads.
+    long long currentPass() const noexcept { return cur_.pass; }
+
 private:
     static constexpr int kSceneMask = kScenes - 1, kPatternMask = core::kPatterns - 1, kTrackMask = kTracks - 1;
 

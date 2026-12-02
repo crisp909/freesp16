@@ -4,7 +4,7 @@
 //     empty surface-3, FULL track-colour fill, HALF the bottom half (OQ-09), PARAM a 2 lpx outline + 8 lpx mod dot,
 //     `×n` (caption, on-accent) when RETRIGGER CNT > 1; numbers above at y 184 (1, 5, 9, 13 boxed 28 × 20); targets on
 //     an 8 lpx accent-weak halo; the playing step outlined 2 lpx playhead; the held step gets the focus ring; a muted
-//     track draws its cells at 40 %.
+//     track draws its cells at 40 %; the steps past the track's length (TRACK LENGTH) at 25 %, numbers in text-3.
 // Plain models only (UID-201); no allocation in build.
 #pragma once
 
@@ -41,7 +41,7 @@ struct StepCellView
 
 struct StepGridModel
 {
-    int track = 1, bar = 1, length = 16; // bar 1–4 shown; pattern length in steps
+    int track = 1, bar = 1, length = 16; // bar 1–4 shown; the track's length in steps (TRACK LENGTH)
     std::array<StepCellView, kStepsPerBar> cells{};
     std::uint16_t targets = 0;  // bit n−1: step n is a target (UID-755)
     std::uint16_t flashing = 0; // bit n−1: step n's ruler mark is boxed this frame (targets at 2 Hz)

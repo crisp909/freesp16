@@ -116,7 +116,7 @@ int zeroOffsets(model::Pattern& p, int track, std::uint64_t steps)
 bool shiftSteps(edit::CommandBus& bus, TrackPattern at, int bar, int detents)
 {
     const auto& now = patternOf(bus.project(), at);
-    const auto r = shiftRange(now.length, bar);
+    const auto r = shiftRange(now.trackSteps(at.track), bar); // the track's own steps (TRACK LENGTH)
     if (r.count < 2 || detents % r.count == 0)
         return false;
     model::Pattern next = now;
@@ -124,6 +124,21 @@ bool shiftSteps(edit::CommandBus& bus, TrackPattern at, int bar, int detents)
     if (next == now) // an empty range of cells and locks: nothing to undo
         return false;
     commit(bus, at, std::move(next), "SHIFT", edit::Coalesce::Yes);
+    return true;
+}
+
+bool setTrackLength(edit::CommandBus& bus, TrackPattern at, int steps)
+{
+    const auto& now = patternOf(bus.project(), at);
+    int n = std::clamp(steps, 0, core::kStepsPerPattern);
+    if (n == now.length) // the pattern's own length: follow it (a later PATTERN LENGTH moves the track too)
+        n = 0;
+    const auto t = static_cast<std::size_t>(at.track & (core::kTracks - 1));
+    if (now.trackLength[t] == n)
+        return false;
+    model::Pattern next = now;
+    next.trackLength[t] = n;
+    commit(bus, at, std::move(next), "TRACK LENGTH", edit::Coalesce::Yes);
     return true;
 }
 
@@ -180,7 +195,7 @@ std::uint64_t lockedSlots(const model::Pattern& p, int track, std::uint64_t* ste
     const auto t = static_cast<unsigned>(track & (core::kTracks - 1));
     std::uint64_t slots = 0, at = 0;
     for (const auto& l : p.locks)
-        if (l.track == t && l.step < p.length)
+        if (l.track == t && l.step < p.trackSteps(static_cast<int>(t)))
         {
             slots |= std::uint64_t {1} << static_cast<int>(l.slot);
             at |= std::uint64_t {1} << l.step;

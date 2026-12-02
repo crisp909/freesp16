@@ -374,6 +374,32 @@ TEST_CASE("SHIFT + PATTERN: pattern-length mode on the step and BAR keys (SCN-01
     CHECK(r.router.steps().mode() == surface::KeyMode::Off);
 }
 
+TEST_CASE("length mode with a pad held sets that track's length, 1–64 (TRACK LENGTH, freesp16)")
+{
+    Rig r;
+    r.press(sp16::Control::Shift);
+    r.tap(sp16::Control::Pattern);
+    r.release(sp16::Control::Shift);
+    REQUIRE(r.router.steps().mode() == surface::KeyMode::Length);
+    r.press(sp16::Control::Pad3);
+    r.tap(sp16::Control::Bar4);
+    CHECK(r.perf.trackSteps(0, 0, 2) == 64);
+    CHECK(r.perf.patternLength(0, 0) == 16); // the pattern keeps its length
+    r.tap(sp16::Control::Bar1);
+    r.tap(sp16::Control::Step3); // the last bar of 1: step 3
+    CHECK(r.perf.trackSteps(0, 0, 2) == 3);
+    r.release(sp16::Control::Pad3);
+    r.tap(sp16::Control::Step8); // no pad: the pattern's length again
+    CHECK(r.perf.patternLength(0, 0) == 8);
+    CHECK(r.perf.trackSteps(0, 0, 2) == 3);
+    CHECK(r.perf.trackSteps(0, 0, 0) == 8); // a track without its own follows the pattern
+    r.tap(sp16::Control::Pattern);
+    // Step entry on the 3-step track: only its bar, 3 steps.
+    r.shell.selected = 2;
+    r.tap(sp16::Control::Step2);
+    CHECK(r.perf.stepTrig(0, 0, 2, 1) == 1);
+}
+
 TEST_CASE("step entry: a press sets an empty step, a release clears a set one unless hold + turn locked it")
 {
     Rig r;

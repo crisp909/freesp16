@@ -325,16 +325,19 @@ void Sequencer::emit(const Where& w, double a, double b, bool current, notes::No
     const auto& gates = gate_[static_cast<std::size_t>(w.scene)];
     std::uint64_t noBits = 0;
 
+    const long long runBase = w.pass * len; // the run step of this pass's step 1 (TRACK LENGTH)
     for (int n = nLo; n < nHi; ++n)
     {
         const int s = wrapStep(n, len);
         const double grid = w.start + n * kStepPpq + ((s & 1) != 0 ? swing_ : 0.0);
-        const auto& row = pd->cells[static_cast<std::size_t>(s)];
         for (int t = 0; t < kTracks; ++t)
         {
-            if ((pd->triggerMask[static_cast<std::size_t>(t)] >> s & 1u) == 0)
+            // The track's step: the pattern's, or (its own length) the run step mod that length, free across passes.
+            const int own = pd->trackLength[static_cast<std::size_t>(t)];
+            const int src = own > 0 ? static_cast<int>(runBase + n - floorDiv(runBase + n, own) * own) : s;
+            if ((pd->triggerMask[static_cast<std::size_t>(t)] >> src & 1u) == 0)
                 continue;
-            const StepCell& c = row[static_cast<std::size_t>(t)];
+            const StepCell& c = pd->cells[static_cast<std::size_t>(src)][static_cast<std::size_t>(t)];
             const int off = c.ownOffset() ? c.offset24 : offsets[static_cast<std::size_t>(t)];
             const double at = grid + off * offsetPpq;
             if (at < lo || at >= hi)
@@ -352,7 +355,7 @@ void Sequencer::emit(const Where& w, double a, double b, bool current, notes::No
                 }
                 if ((erase_ >> t & 1u) != 0)
                 {
-                    push(EngineEvent::Kind::ErasedStep, t, s, 0, 0);
+                    push(EngineEvent::Kind::ErasedStep, t, src, 0, 0); // the track's own step
                     continue;
                 }
             }
@@ -463,9 +466,13 @@ void Sequencer::record(int track, int velocity, double hitPpq, const Where& w, b
     const int off = offsetLocked ? q.offset24 : offsets[static_cast<std::size_t>(track)];
     const double plays = (q.wrapped ? len : 0) + q.step + ((q.step & 1) != 0 ? swingSteps : 0.0) +
                          static_cast<double>(off) / kOffsetsPerStep;
+    const long long n = static_cast<long long>(passBase) + q.step + (q.wrapped ? len : 0); // its grid index
+    // TRACK LENGTH: a free-running track keeps the hit on its own step (the run step mod its length).
+    const int own = pd != nullptr ? pd->trackLength[static_cast<std::size_t>(track)] : 0;
+    const long long runStep = w.pass * len + n;
+    const int trackStep = own > 0 ? static_cast<int>(runStep - floorDiv(runStep, own) * own) : q.step;
     if (current && plays > pos + 1e-9 && ! (early && plays < len)) // (early: a negative offset never plays in pass 0)
     {
-        const long long n = static_cast<long long>(passBase) + q.step + (q.wrapped ? len : 0); // its grid index
         const long long pass = w.pass + floorDiv(n, len);
         const auto bit = std::uint64_t {1} << q.step;
         if (pass == supBase_)
@@ -473,6 +480,6 @@ void Sequencer::record(int track, int velocity, double hitPpq, const Where& w, b
         else if (pass == supBase_ + 1)
             suppressNext_[static_cast<std::size_t>(track)] |= bit;
     }
-    push(EngineEvent::Kind::RecordedHit, track, q.step, velocity, q.offset24, origin, pitch, w.scene, w.pattern);
+    push(EngineEvent::Kind::RecordedHit, track, trackStep, velocity, q.offset24, origin, pitch, w.scene, w.pattern);
 }
 } // namespace engine::seq

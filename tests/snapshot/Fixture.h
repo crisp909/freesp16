@@ -10,6 +10,7 @@
 #include "params/Params.h"
 #include "snapshot/Snapshot.h"
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -108,6 +109,7 @@ struct ShellFixture
     double now = 10000;
     std::vector<std::string> log;
     std::map<std::string, const void*, std::less<>> views; // demo view structs by name (the screens' fixtures)
+    std::function<bool(const gui::UiCommand&)> onCommand;  // the screens' commands (null: refused)
 
     ShellFixture()
     {
@@ -120,6 +122,7 @@ struct ShellFixture
         cfg.values = &values;
         cfg.measure = &snapshot::measure;
         cfg.log = [this](const std::string& l) { log.push_back(l); };
+        cfg.commands = [this](const gui::UiCommand& c) { return onCommand ? onCommand(c) : false; };
         cfg.views = [this](std::string_view n) -> const void* {
             const auto it = views.find(n);
             return it == views.end() ? nullptr : it->second;
@@ -141,6 +144,17 @@ struct ShellFixture
             shell->frame(dl, now);
         }
         return dl;
+    }
+    // A touch at canvas (x, y): gui::touch::kDown / kMove / kUp.
+    void touch(int value, float x, float y)
+    {
+        hal::ControlEvent e;
+        e.kind = hal::ControlEvent::Kind::Touch;
+        e.control = sp16::Control::Screen;
+        e.x = static_cast<std::int16_t>(x / gui::touch::kToCanvas);
+        e.y = static_cast<std::int16_t>(y / gui::touch::kToCanvas);
+        e.value = value;
+        shell->dispatch(e, now);
     }
     // Renders the settled frame and compares it with golden `name`; true = pixel-identical.
     Diff against(std::string_view name)

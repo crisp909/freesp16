@@ -409,6 +409,7 @@ void Engine::publishFeed() noexcept
                   anchor.leadNs
             : 0;
     feedAcc_.patternStartPpq = b_->timing.patternStartPpq;
+    feedAcc_.patternPass = sequencer_.currentPass();
     {
         // The playhead is what is heard: the render's position less the output latency (the MIDI clock's lead).
         const auto& a = midi_.clock().anchor();

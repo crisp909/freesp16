@@ -2,6 +2,7 @@
 // one undo step; CLEAR TRIGGERS drops cells and their locks; QUANTIZE zeroes offsets (cell and lock); STEP entry
 // toggles. Every edit undoes to the exact pattern.
 #include "domain/StepEdits.h"
+#include "domain/Performer.h"
 
 #include "edit/CommandBus.h"
 #include "model/Project.h"
@@ -125,4 +126,24 @@ TEST_CASE("domain: MOTION clears a step's lock, a lane, or every lane of the tra
     REQUIRE(bus.undo());
     REQUIRE(bus.undo());
     CHECK(bus.project().scenes[1].patterns[2] == before);
+}
+
+TEST_CASE("TRACK LENGTH: 1–64 per track, the pattern's length follows the pattern, undoable, non-destructive")
+{
+    edit::CommandBus bus;
+    const domain::TrackPattern at {0, 0, 4};
+    domain::Performer perf(bus, nullptr);
+    perf.setStepTrigger(0, 0, 4, 10, true);
+    CHECK(domain::setTrackLength(bus, at, 3));
+    CHECK(bus.project().scenes[0].patterns[0].trackLength[4] == 3);
+    CHECK(bus.project().scenes[0].patterns[0].trackSteps(4) == 3);
+    CHECK_FALSE(domain::setTrackLength(bus, at, 3));
+    CHECK(bus.project().scenes[0].patterns[0].cells[4][10].trig == model::Trig::Full); // kept past the length
+    CHECK(domain::setTrackLength(bus, at, 16)); // the pattern's 16: follows the pattern
+    CHECK(bus.project().scenes[0].patterns[0].trackLength[4] == 0);
+    CHECK(domain::setTrackLength(bus, at, 70));
+    CHECK(bus.project().scenes[0].patterns[0].trackSteps(4) == 64);
+    CHECK(bus.undo()); // a run of TRACK LENGTH edits (the rotary's detents) is one undo step
+    CHECK(bus.project().scenes[0].patterns[0].trackLength[4] == 0);
+    CHECK(bus.project().scenes[0].patterns[0].trackSteps(4) == 16);
 }

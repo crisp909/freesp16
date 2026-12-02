@@ -1,6 +1,8 @@
 // SEQUENCE (07-ui-design/screens/sequence.md; UI-245…249, UI-345, UID-750…761; v1 ui/screens/sequence). Template
 // grid, context bar trackContext, no rail: StepGrid + StepRuler of the selected track's shown bar, then TRIGGER TYPE
-// (the step keys' entry type, UiState::stepEntry), BAR (follows the bar keys; bars past the pattern length disabled), CLEAR TRIGGERS and QUANTIZE;
+// (the step keys' entry type, UiState::stepEntry), LENGTH (the track's TRACK LENGTH 1–64, freesp16: a push or a tap
+// edits it with the rotary, a tap on its left / right third steps it), BAR (follows the bar keys; bars past the
+// track's length disabled), CLEAR TRIGGERS and QUANTIZE;
 // knob strip OFF SET · RETRIGGER CNT · RETRIGGER SPD | SHIFT · SHIFT AREA · TRANSPOSE (separator after column 3).
 //   - Step keys toggle target steps (UI-246; cleared on leaving: the targets live in the body). Holding a step key and
 //     turning a lockable column still locks (UID-759, the shell's hold + turn); a release after such a turn does not
@@ -44,8 +46,9 @@ namespace L = layout;
 using Kind = hal::ControlEvent::Kind;
 
 constexpr float kRowY = L::contentBottom - 96; // the button row: 88 tall, 8 above the content bottom (y 536)
-constexpr RectF kTriggerType {16, kRowY, 472, 88}, kBar {504, kRowY, 488, 88}, kClear {1008, kRowY, 120, 88},
-    kQuantize {1144, kRowY, 120, 88};
+constexpr RectF kTriggerType {16, kRowY, 352, 88}, kLength {384, kRowY, 104, 88}, kBar {504, kRowY, 488, 88},
+    kClear {1008, kRowY, 120, 88}, kQuantize {1144, kRowY, 120, 88};
+enum Control { kType, kLen, kBarRow, kClearBtn, kQuantizeBtn, kControls };
 constexpr std::string_view kTypes[] = {"FULL", "HALF", "PARAM"};
 constexpr std::string_view kBars[] = {"BAR1", "BAR2", "BAR3", "BAR4"};
 constexpr std::string_view kColumnIds[3] = {"seq.offset", "seq.retriggerCount", "seq.retriggerSpeed"};
@@ -89,14 +92,23 @@ public:
         StepGrid::draw(dl, ctx, m);
         StepRuler::draw(dl, ctx, m);
 
-        SegmentedModel type {kTypes, triggerType(), 0, "TRIGGER TYPE", 0, focus_ == 0};
+        SegmentedModel type {kTypes, triggerType(), 0, "TRIGGER TYPE", 0, focus_ == kType};
         Segmented::draw(dl, ctx, kTriggerType, type);
+        // TRACK LENGTH (freesp16): the selected track's steps; PRIMARY while the rotary / a tap edits it.
+        char len[24];
+        const auto& v = view();
+        std::snprintf(len, sizeof len, v.trackLength > 0 ? "%d" : "%d PTN", v.length);
+        Button::draw(dl, ctx, kLength,
+                     {"LENGTH", editing_ ? ButtonStyle::Primary : ButtonStyle::Plain, false, pressed_ == kLen,
+                      focus_ == kLen, len});
         const int bars = barCount();
         SegmentedModel shown {kBars, bar() - 1, static_cast<std::uint32_t>(0xF & ~((1u << bars) - 1)), "BAR", 0,
-                              focus_ == 1};
+                              focus_ == kBarRow};
         Segmented::draw(dl, ctx, kBar, shown);
-        Button::draw(dl, ctx, kClear, {"CLEAR", ButtonStyle::Plain, false, pressed_ == 2, focus_ == 2, "TRIGGERS"});
-        Button::draw(dl, ctx, kQuantize, {"QUANTIZE", ButtonStyle::Plain, false, pressed_ == 3, focus_ == 3});
+        Button::draw(dl, ctx, kClear,
+                     {"CLEAR", ButtonStyle::Plain, false, pressed_ == kClearBtn, focus_ == kClearBtn, "TRIGGERS"});
+        Button::draw(dl, ctx, kQuantize,
+                     {"QUANTIZE", ButtonStyle::Plain, false, pressed_ == kQuantizeBtn, focus_ == kQuantizeBtn});
     }
 
     bool dirty(double) const override { return targets_ != 0 || (host_ != nullptr && host_->state().playing); }
@@ -117,7 +129,10 @@ public:
         }
         if (e.control == sp16::Control::Selector && e.kind == Kind::Turn)
         {
-            focus_ = std::clamp(focus_ + e.value, 0, 3); // TRIGGER TYPE → BAR → CLEAR → QUANTIZE
+            if (editing_) // LENGTH: a step per detent, 1–64
+                stepLength(e.value);
+            else // TRIGGER TYPE → LENGTH → BAR → CLEAR → QUANTIZE
+                focus_ = std::clamp(focus_ + e.value, 0, kControls - 1);
             return true;
         }
         if (e.control == sp16::Control::SelectorPush && e.kind == Kind::Press)
@@ -291,24 +306,41 @@ private:
     // --- bottom row ---
     void activate(int control, int segment)
     {
+        if (control != kLen)
+            editing_ = false;
         switch (control)
         {
-        case 0:
+        case kType:
             setTriggerType(segment >= 0 ? segment : (triggerType() + 1) % 3);
             break;
-        case 1:
+        case kLen: // a push or a tap in the middle starts / ends the edit; a tap on the left / right third steps
+            if (editing_ && segment == 0)
+                stepLength(-1);
+            else if (editing_ && segment == 2)
+                stepLength(1);
+            else
+                editing_ = ! editing_;
+            break;
+        case kBarRow:
             selectBar(segment >= 0 ? segment + 1 : bar() % barCount() + 1);
             break;
-        case 2:
+        case kClearBtn:
             askClear();
             break;
-        case 3:
+        case kQuantizeBtn:
             quantize();
             break;
         default:
             break;
         }
         focus_ = control;
+    }
+    // TRACK LENGTH by `by` steps (1–64; the pattern's length follows the pattern).
+    void stepLength(int by)
+    {
+        const int n = std::clamp(view().length + by, 1, core::kStepsPerPattern);
+        host_->command({"seq.trackLength", host_->state().selectedTrack - 1, n});
+        host_->state().shownBar = std::min(host_->state().shownBar, (n - 1) / kStepsPerBar);
     }
 
     // The steps an action works on: the shown bar's targets, else every step of the bar (bit n = step n + 1).
@@ -383,18 +415,23 @@ private:
             return true;
         }
         if (const int seg = segmentAt(kTriggerType, 3, x, y); seg >= 0)
-            activate(0, seg);
+            activate(kType, seg);
+        else if (const int third = segmentAt(kLength, 3, x, y); third >= 0)
+        {
+            pressed_ = kLen;
+            activate(kLen, third);
+        }
         else if (const int b = segmentAt(kBar, kBarsMax, x, y); b >= 0)
-            activate(1, b);
+            activate(kBarRow, b);
         else if (contains(kClear, x, y))
         {
-            pressed_ = 2;
-            activate(2, -1);
+            pressed_ = kClearBtn;
+            activate(kClearBtn, -1);
         }
         else if (contains(kQuantize, x, y))
         {
-            pressed_ = 3;
-            activate(3, -1);
+            pressed_ = kQuantizeBtn;
+            activate(kQuantizeBtn, -1);
         }
         else
             return false;
@@ -416,7 +453,8 @@ private:
     ScreenHost* host_;
     mutable StepGridModel model_ {};
     std::uint64_t targets_ = 0; // bit s = pattern step s (0-based) is a target
-    int focus_ = 0;             // TRIGGER TYPE has the focus on entry (mockup)
+    int focus_ = kType;         // TRIGGER TYPE has the focus on entry (mockup)
+    bool editing_ = false;      // LENGTH takes the rotary's turns
     int pressed_ = -1;
     int pressStep_ = 0;
     std::array<bool, kTargetColumns> pressLocked_ {};

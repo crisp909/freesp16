@@ -57,6 +57,7 @@ struct LampFeed
 {
     bool playing = false;
     int playStep = -1;      // 0-based step of the current pattern, −1 = not playing
+    long long runStep = -1; // the run step (pass × length + step): TRACK LENGTH's free-running tracks
     double stepSinceMs = 0; // when that step began to be heard (the pads' sequencer flash)
     double beatPhase = 0.0; // 0…1 within the beat
     bool afsActive = false; // the analog filter's ACTIVE (red)

@@ -210,3 +210,4 @@ TEST_CASE("end to end: REC armed + PLAY, a pad hit is recorded into the current 
     CHECK_FALSE(rec.passOpen());
     CHECK(bus.undoLabel() == "RECORD");
 }
+

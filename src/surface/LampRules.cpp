@@ -234,6 +234,16 @@ void lengthModeLamps(int bars, LampFrame& f) noexcept
         f[kBarKeys[i]] = lit(i < bars, lampcolour::blue);
 }
 
+void trackLengthLamps(int steps, std::uint32_t rgb, LampFrame& f) noexcept
+{
+    const int n = std::clamp(steps, 1, core::kStepsPerPattern);
+    const int bars = (n + core::kPads - 1) / core::kPads, last = n - (bars - 1) * core::kPads;
+    for (int i = 1; i <= core::kPads; ++i)
+        f[sp16::step(i)] = i <= last ? on(rgb) : dim(lampcolour::white);
+    for (int i = 0; i < 4; ++i)
+        f[kBarKeys[i]] = lit(i < bars, lampcolour::blue);
+}
+
 void barLamps(int lengthBars, int shownBar, int playingBar, bool playing, double beatPhase, LampFrame& f) noexcept
 {
     for (int i = 0; i < 4; ++i)

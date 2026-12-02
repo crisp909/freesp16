@@ -25,16 +25,20 @@ void StepGrid::draw(DrawList& dl, const UiContext& ctx, const StepGridModel& m)
 {
     const auto& p = ctx.palette;
     dl.fill(kPanel, p.surface1, tk::radiusM);
-    const float dim = m.muted ? 0.4f : 1.0f;
-    const auto colour = theme::withOpacity(m.colour, dim);
+    const float muted = m.muted ? 0.4f : 1.0f;
     for (int n = 1; n <= kStepsPerBar; ++n)
     {
         const auto r = cell(n);
+        // Past the track's length (TRACK LENGTH, freesp16): kept but not played, greyed to a quarter.
+        const bool past = (m.bar - 1) * kStepsPerBar + n > m.length;
+        const float dim = past ? 0.25f * muted : muted;
+        const auto colour = theme::withOpacity(m.colour, dim);
         const float cx = r.x + r.w / 2;
         const bool boxed = (n - 1) % 4 == 0; // 1, 5, 9, 13 (UID-751)
         if (boxed)
-            dl.stroke({cx - 14, 174, 28, 20}, p.text2, 1, tk::radiusXs);
-        dl.text(cx, 184, Align::Centre, TextStyleId::Caption, boxed ? p.text1 : p.text2, kNumbers[n - 1]);
+            dl.stroke({cx - 14, 174, 28, 20}, past ? p.text3 : p.text2, 1, tk::radiusXs);
+        dl.text(cx, 184, Align::Centre, TextStyleId::Caption, past ? p.text3 : boxed ? p.text1 : p.text2,
+                kNumbers[n - 1]);
         const bool target = (m.targets >> (n - 1) & 1u) != 0;
         if (target)
             dl.fill({r.x - 4, r.y - 4, r.w + 8, r.h + 8}, p.accentWeak, tk::radiusM);
@@ -61,7 +65,8 @@ void StepGrid::draw(DrawList& dl, const UiContext& ctx, const StepGridModel& m)
         {
             char buf[16]; // lint-ok: text buffer size
             std::snprintf(buf, sizeof buf, "\xC3\x97%d", c.retrigCount);
-            dl.text(cx, r.y + 18, Align::Centre, TextStyleId::Caption, c.kind == StepKind::Param ? p.text1 : p.onAccent,
+            const auto text = c.kind == StepKind::Param ? p.text1 : p.onAccent;
+            dl.text(cx, r.y + 18, Align::Centre, TextStyleId::Caption, past ? theme::withOpacity(text, 0.4f) : text,
                     buf);
         }
         if (n == m.playStep)

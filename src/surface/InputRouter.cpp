@@ -181,6 +181,8 @@ void InputRouter::route(const hal::ControlEvent& e, double nowMs)
     }
     if (sp16::isPad(c))
     {
+        if (press || release) // length mode: a pad held picks the track whose length the keys set (TRACK LENGTH)
+            steps_.pad(sp16::indexOf(c) - 1, press);
         if ((cap & kCapturePads) != 0)
         {
             shell_.forward(e, nowMs);

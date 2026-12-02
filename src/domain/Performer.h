@@ -142,6 +142,8 @@ public:
     bool muteOthers(int scene, int track); // every other track muted already: unmute all
     bool clearTriggers(int scene, int pattern, int track);
     bool setPatternLength(int scene, int pattern, int steps);
+    // TRACK LENGTH (freesp16): 1–64 steps; the pattern's length (or 0) follows the pattern. domain/StepEdits.h.
+    bool setTrackLength(int scene, int pattern, int track, int steps);
     // A step key's trigger (SEQ-040): `on` gives a step without a FULL / HALF trigger one of type `entry` (1 full,
     // 2 half, 3 param; an empty cell at velocity 127); off clears a FULL / HALF trigger and keeps the step's locks (a
     // PARAM step stays one). False: nothing changed.
@@ -156,6 +158,8 @@ public:
     std::uint16_t patternContent(int scene) const noexcept; // bit p = pattern p has a trigger
     bool sceneHasContent(int scene) const noexcept;
     int patternLength(int scene, int pattern) const noexcept;
+    int trackSteps(int scene, int pattern, int track) const noexcept; // the track's TRACK LENGTH, else the pattern's
+    int trackStepAt(int scene, int pattern, int track, long long runStep) const noexcept; // Pattern::trackStep
     int stepTrig(int scene, int pattern, int track, int step) const noexcept; // 0 off, 1 full, 2 half, 3 param
     std::uint64_t lockedSteps(int scene, int pattern, int track) const noexcept; // bit s = step s holds locks
     int sceneColour(int scene) const noexcept; // the scene colour 0–15

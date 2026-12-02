@@ -151,6 +151,9 @@ void slotStepLamps(std::span<const SlotState, 16> slots, std::span<const std::ui
                    LampFrame&) noexcept;
 // UI-154 pattern-length mode: every step key white, BAR keys 1…bars blue.
 void lengthModeLamps(int bars, LampFrame&) noexcept;
+// Length mode with a pad held (TRACK LENGTH, freesp16): the BAR keys light the track's bars, the step keys of its
+// last bar its steps up to `steps` in the track's colour (the rest dim white).
+void trackLengthLamps(int steps, std::uint32_t rgb, LampFrame&) noexcept;
 // UI-155: BAR keys lit inside the pattern length, the shown bar brighter; the position lamp shows the playing bar and
 // pulses on the beat (beatPhase 0…1, on for the first half).
 void barLamps(int lengthBars, int shownBar, int playingBar, bool playing, double beatPhase, LampFrame&) noexcept;

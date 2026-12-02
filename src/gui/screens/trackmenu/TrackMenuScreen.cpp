@@ -22,6 +22,7 @@
 #include "gui/screens/effects/FxView.h"
 #include "gui/screens/motion/MotionView.h"
 #include "gui/screens/playback/SampleView.h"
+#include "gui/screens/sequence/SequenceView.h"
 
 #include "gui/popups/InputSourcesView.h"
 #include "gui/popups/PluginSelectView.h"
@@ -66,6 +67,23 @@ constexpr float kActionX[] = {584, 752, 920, 1088};
 constexpr RectF kSequence {48, ModuleCard::kSequenceY, 1184, 88}, kMotion {48, L::contentBottom - 64, 1184, 48};
 constexpr RectF kMuteMode {456, 170, 112, 28}; // the identity row's MUTE MODE button (≥ 44 lpx hit, kMuteModeHit)
 constexpr RectF kMuteModeHit {448, 160, 128, 48};
+// TRACK LENGTH (freesp16): the SEQUENCE card's knob 1, the track's steps 1–64 (the "sequence" view's; a turn sends
+// seq.trackLength, the pattern's length following the pattern).
+int formatTrackSteps(const void*, float v, char* buf, int n) noexcept
+{
+    return std::snprintf(buf, static_cast<std::size_t>(n > 0 ? n : 0), "%d", static_cast<int>(std::lround(v)));
+}
+const ColumnSpec kTrackLengthColumn = [] {
+    ColumnSpec c;
+    c.label = "LENGTH";
+    c.kind = ColumnSpec::Kind::Integer;
+    c.minValue = 1;
+    c.maxValue = core::kStepsPerPattern;
+    c.format = &formatTrackSteps;
+    return c;
+}();
+constexpr std::string_view kTrackLengthKey = "seq.trackLength";
+
 constexpr RectF actionRect(int slot) noexcept
 {
     return {kActionX[slot], 168, 160, 72};
@@ -77,7 +95,7 @@ constexpr StripSpec kPlaybackStrip {"PLAYBACK",
                                      "playback.loop", "track.triggerMode"}};
 constexpr StripSpec kAmpStrip {"AMP ENVELOPE",
                                {"env.velocity", "env.attack", "env.hold", "env.release", "track.triggerMode", ""}};
-constexpr StripSpec kLfoStrip {"LFO", {"lfo.speed", "lfo.depth", "lfo.phase", "", "", ""}}, kSeqStrip {"SEQUENCE", {}},
+constexpr StripSpec kLfoStrip {"LFO", {"lfo.speed", "lfo.depth", "lfo.phase", "", "", ""}}, kSeqStrip {"SEQUENCE", {"seq.trackLength", "", "", "", "", ""}},
     kNoteStrip {"NOTE", {}}, kCc1Strip {"CC1", {}}, kCc2Strip {"CC2", {}}, kMixerStrip {"MIXER", {}};
 constexpr StripSpec kBrowseStrip {"BROWSE", {}}, kLiveStrip {"LIVE SAMPLING", {}}, kEditStrip {"SAMPLING/EDIT", {}},
     kSelectChStrip {"SELECT CH", {}}, kAs1BankStrip {"BANK SELECT", {}}, kAs1ProgStrip {"PROG CHANGE", {}},
@@ -264,11 +282,41 @@ public:
     }
 
     // --- StripOwner: the plug-in's encoders while the PLUGIN card or OPEN UI holds the focus ------------------------
-    const ColumnSpec* stripSpec(std::string_view key) const override { return knobs_.stripSpec(key); }
-    void stripColumn(int column0, ParamColumnModel& c) const override { knobs_.stripColumn(column0, c); }
+    // The SEQUENCE card's LENGTH (TRACK LENGTH, freesp16) is the panel's own column.
+    const ColumnSpec* stripSpec(std::string_view key) const override
+    {
+        return key == kTrackLengthKey ? &kTrackLengthColumn : knobs_.stripSpec(key);
+    }
+    void stripColumn(int column0, ParamColumnModel& c) const override
+    {
+        if (boundKey(column0) != kTrackLengthKey)
+        {
+            knobs_.stripColumn(column0, c);
+            return;
+        }
+        c.value = static_cast<float>(trackSteps());
+        const int len = std::snprintf(lengthText_.data(), lengthText_.size(), "%d", trackSteps());
+        c.valueText = std::string_view(lengthText_.data(), static_cast<std::size_t>(std::max(0, len)));
+    }
     bool stripTurn(int column0, const ColumnSpec&, int detents, bool fine) override
     {
+        if (boundKey(column0) == kTrackLengthKey)
+        {
+            const int n = std::clamp(trackSteps() + detents, 1, core::kStepsPerPattern);
+            host_->command({"seq.trackLength", host_->state().selectedTrack - 1, n});
+            return true;
+        }
         return PluginKnobs::isKey(boundKey(column0)) && knobs_.stripTurn(column0, detents, fine);
+    }
+    long long stripSteps(int column0, const ColumnSpec& spec, bool fine) const override
+    {
+        (void)spec, (void)fine;
+        return boundKey(column0) == kTrackLengthKey ? 0 : -1; // one step per detent
+    }
+    int trackSteps() const noexcept
+    {
+        const auto* v = host_ != nullptr ? host_->viewAs<SequenceView>("sequence") : nullptr;
+        return v != nullptr ? v->length : SequenceView {}.length;
     }
 
     bool handle(const hal::ControlEvent& e, UiContext&) override
@@ -304,6 +352,8 @@ public:
     }
 
 private:
+    // TRACK LENGTH's texts: knob 1's value and the SEQUENCE card's title (apart: the strip draws after the card).
+    mutable std::array<char, 24> lengthText_ {}, cardLengthText_ {};
     static inline int s_returnFocus = -1; // rt-ok: message thread; the module page opened last (BACK lands on it)
     static constexpr int kPluginMode = 4; // TrackInfo trackMode: PLUGIN
 
@@ -821,6 +871,14 @@ private:
         }
         dl.fill(r, p.surface2, tk::radiusM);
         dl.text(r.x + r.w / 2, r.y + 14, Align::Centre, TextStyleId::Label, p.text1, "SEQUENCE");
+        // TRACK LENGTH (freesp16): the track's steps, accent while its own (knob 1 sets it while the card is focused).
+        if (const auto* sv = host_->viewAs<SequenceView>("sequence"); sv != nullptr)
+        {
+            const int len = std::snprintf(cardLengthText_.data(), cardLengthText_.size(), "LENGTH %d", sv->length);
+            dl.text(r.x + r.w - 24, r.y + 14, Align::Right, TextStyleId::Caption,
+                    sv->trackLength > 0 ? p.accent : p.text2,
+                    std::string_view(cardLengthText_.data(), static_cast<std::size_t>(std::max(0, len))));
+        }
         dl.fill({r.x + 16, r.y + 26, r.w - 32, 54}, p.surface1, tk::radiusS);
         const float ix = r.x + 32, iw = r.w - 64;
         static constexpr std::string_view steps[] = {"1", "2",  "3",  "4",  "5",  "6",  "7",  "8",

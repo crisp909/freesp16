@@ -1,5 +1,6 @@
 #include "domain/Performer.h"
 
+#include "domain/StepEdits.h"
 #include "edit/CommandBus.h"
 #include "edit/Commands.h"
 #include "engine/bridge/EngineBridge.h"
@@ -482,6 +483,21 @@ bool Performer::sceneHasContent(int scene) const noexcept
 int Performer::patternLength(int scene, int pattern) const noexcept
 {
     return patternAt(bus_.project(), scene, pattern).length;
+}
+
+int Performer::trackSteps(int scene, int pattern, int track) const noexcept
+{
+    return patternAt(bus_.project(), scene, pattern).trackSteps(track & (core::kTracks - 1));
+}
+
+int Performer::trackStepAt(int scene, int pattern, int track, long long runStep) const noexcept
+{
+    return patternAt(bus_.project(), scene, pattern).trackStep(track & (core::kTracks - 1), runStep);
+}
+
+bool Performer::setTrackLength(int scene, int pattern, int track, int steps)
+{
+    return domain::setTrackLength(bus_, {sceneOf(scene).value(), patternOf(pattern).value(), track & (core::kTracks - 1)}, steps);
 }
 
 int Performer::stepTrig(int scene, int pattern, int track, int step) const noexcept

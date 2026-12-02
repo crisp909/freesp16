@@ -45,6 +45,9 @@ struct PatternData
     std::uint8_t length = 16;          // lint-ok: model default; 1–64 steps (the UI enforces 4–64, A p.83)
     std::uint16_t trackMutes = 0, trackSolos = 0; // per-pattern (SCN-011/012), bit t = track t
     std::array<std::uint64_t, core::kTracks> triggerMask {}; // bit s = step s holds a trigger ("has content")
+    // TRACK LENGTH (freesp16): a track's own steps, 0 = the pattern's. Such a track runs free across the pattern's
+    // passes: at run step g (pass × length + step, from the run's start) it plays its step g mod its length.
+    std::array<std::uint8_t, core::kTracks> trackLength {};
     std::array<std::array<StepCell, core::kTracks>, core::kStepsPerPattern> cells {}; // [step][track]
     std::span<const notes::LockSet> locks {};
 

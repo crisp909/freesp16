@@ -40,10 +40,13 @@ void StepRuler::draw(DrawList& dl, const UiContext& ctx, const StepGridModel& m)
             continue;
         const float x = markX(n, c.offset24);
         const RectF mark{x - 1.5f, kBase - 64, 3, 60};
+        // Past the track's length (TRACK LENGTH): a quarter, as its cell.
+        const bool past = (m.bar - 1) * kStepsPerBar + n > m.length;
+        const auto colour = past ? theme::withOpacity(m.colour, 0.25f) : m.colour;
         if (c.kind == StepKind::Param)
-            dl.stroke(mark, m.colour, 1);
+            dl.stroke(mark, colour, 1);
         else
-            dl.fill(mark, c.kind == StepKind::Full ? m.colour : theme::withOpacity(m.colour, 0.5f));
+            dl.fill(mark, c.kind == StepKind::Full ? colour : theme::withOpacity(colour, 0.5f));
         const float spacing = StepGrid::kPitch *
                               kRetrigSteps[std::clamp(c.retrigSpeed, 0, static_cast<int>(std::size(kRetrigSteps)) - 1)];
         const int repeats = std::clamp(c.retrigCount, 1, kStepsPerBar); // RETRIGGER CNT 1–16
@@ -52,7 +55,7 @@ void StepRuler::draw(DrawList& dl, const UiContext& ctx, const StepGridModel& m)
             const float rx = x + spacing * static_cast<float>(r);
             if (rx > kX0 + kW + StepGrid::kPitch)
                 break;
-            dl.fill({rx - 1, kBase - 40, 2, 36}, m.colour);
+            dl.fill({rx - 1, kBase - 40, 2, 36}, colour);
         }
         if ((m.flashing >> (n - 1) & 1u) != 0)
             dl.stroke({x - 6, kBase - 70, 12 + spacing * static_cast<float>(repeats - 1), 72}, p.accent, 1.5f,

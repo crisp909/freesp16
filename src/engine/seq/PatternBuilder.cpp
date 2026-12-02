@@ -70,6 +70,9 @@ const PatternData* buildPattern(const model::Pattern& in)
     }
     d.locks = std::span<const notes::LockSet>(p->sets.data(), p->sets.size());
 
+    for (int t = 0; t < core::kTracks; ++t) // TRACK LENGTH: the sequencer picks a free-running track's step
+        d.trackLength[static_cast<std::size_t>(t)] = static_cast<std::uint8_t>(
+            in.trackLength[static_cast<std::size_t>(t)] > 0 ? in.trackSteps(t) : 0);
     for (int s = 0; s < core::kStepsPerPattern; ++s)
         for (int t = 0; t < core::kTracks; ++t)
         {

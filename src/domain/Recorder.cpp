@@ -36,7 +36,7 @@ bool Recorder::onEvent(const engine::EngineEvent& e, int scene, int pattern)
     const core::SceneIndex s {((scene % core::kScenes) + core::kScenes) % core::kScenes};
     const core::PatternIndex p {((pattern % core::kPatterns) + core::kPatterns) % core::kPatterns};
     const core::TrackIndex t {e.track % core::kTracks};
-    const int step = e.step % core::kStepsPerPattern;
+    const int step = e.step % core::kStepsPerPattern; // the track's own step (TRACK LENGTH: the engine's run step mod)
     const edit::StepAt at {s, p, t, step};
     begin();
     if (e.kind == Kind::ErasedStep)

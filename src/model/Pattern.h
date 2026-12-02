@@ -44,10 +44,23 @@ struct Pattern
 {
     int length = 16; // 4–64 (A p.83); files may hold 1–64
     std::array<bool, core::kTracks> trackMutes {}, trackSolos {};
+    // TRACK LENGTH (freesp16): per track 1–64 steps, 0 = the pattern's length. A track with its own length runs free
+    // across the pattern's passes (trackStep); the pattern stays the master clock for changes and chains.
+    std::array<int, core::kTracks> trackLength {};
     std::array<TrackSteps, core::kTracks> cells {}; // cells[track][step] (track-major, as the stock StepData)
     std::vector<StepLock> locks {};                 // sorted by (step, track, slot), no duplicates
     Unknown unknown {};
     friend bool operator== (const Pattern&, const Pattern&) = default;
+
+    // Track t's steps: its TRACK LENGTH, else the pattern's length (1–64).
+    int trackSteps(int t) const noexcept;
+    // The track's step at run step g (pass × length + step from the run's start): a track with its own length runs
+    // free across the passes (g mod its length), the others play the pattern's step (g mod the pattern's length).
+    int trackStep(int t, long long g) const noexcept
+    {
+        const long long n = trackSteps(t);
+        return static_cast<int>((g % n + n) % n);
+    }
 
     const StepLock* lock(int step, int track, LockSlot slot) const noexcept;
     void setLock(StepLock lock);

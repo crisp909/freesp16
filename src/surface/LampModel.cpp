@@ -59,7 +59,10 @@ void InputRouter::lamps(LampFrame& f, const LampFeed& feed, double nowMs) const
     const auto padMode = onSelected ? pads_.mode() : domain::PadMode::Play;
     const int pattern = perf_.currentPattern();
     const auto stepPad = [&](int track) {
-        return feed.playing && feed.playStep >= 0 ? perf_.stepPad(scene, pattern, track, feed.playStep, padMode) : -1;
+        if (! feed.playing || feed.playStep < 0)
+            return -1;
+        const int step = feed.runStep >= 0 ? perf_.trackStepAt(scene, pattern, track, feed.runStep) : feed.playStep;
+        return perf_.stepPad(scene, pattern, track, step, padMode);
     };
     const int selectedStepPad = onSelected ? stepPad(selected) : -1;
     for (int pad = 0; pad < core::kPads; ++pad)
@@ -81,6 +84,6 @@ void InputRouter::lamps(LampFrame& f, const LampFeed& feed, double nowMs) const
             p.root = perf_.scaleRoot(scene, selected, pad);
         f[sp16::pad(pad + 1)] = padLamp(mode, p);
     }
-    steps_.lamps(f, feed.playStep, feed.beatPhase, feed.playing);
+    steps_.lamps(f, feed.playStep, feed.beatPhase, feed.playing, feed.runStep);
 }
 } // namespace surface
