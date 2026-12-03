@@ -311,8 +311,8 @@ TEST_CASE("export: every envelope time and envelope lock comes back exactly (but
         t.ampEnv.attack = std::min(k, 127) / 127.0;
         t.ampEnv.hold = k == 127 ? 0.5 : k / 128.0;
         t.ampEnv.release = k == 127 ? 0.25 : k / 128.0;
-        auto& pat = p->scenes[0].patterns[static_cast<std::size_t>(k / core::kStepsPerPattern)];
-        const auto step = static_cast<std::uint8_t>(k % core::kStepsPerPattern);
+        auto& pat = p->scenes[0].patterns[static_cast<std::size_t>(k / core::kStockSteps)];
+        const auto step = static_cast<std::uint8_t>(k % core::kStockSteps);
         pat.cells[0][step].trig = model::Trig::Full;
         pat.setLock({step, 0, LockSlot::Attack, static_cast<double>(std::min(k, 127)), model::LockChange::Revert});
         if (k != 127)

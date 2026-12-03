@@ -42,11 +42,11 @@ struct StepRange
 };
 StepRange shiftRange(int length, int bar) noexcept;
 
-// The pattern steps of `bar` (0–3) selected by `mask` (bit n = step n of the bar), clipped to 64 steps.
-std::uint64_t barSteps(int bar, std::uint32_t mask) noexcept;
+// The pattern steps of `bar` (0–7) selected by `mask` (bit n = step n of the bar).
+core::StepMask barSteps(int bar, std::uint32_t mask) noexcept;
 
 // Triggers (non-empty cells) of the track among the pattern steps in `steps` (bit s = step s).
-int countTriggers(const model::Pattern&, int track, std::uint64_t steps) noexcept;
+int countTriggers(const model::Pattern&, int track, const core::StepMask& steps) noexcept;
 
 // False when nothing changed (no command was executed).
 bool shiftSteps(edit::CommandBus&, TrackPattern, int bar, int detents);
@@ -55,18 +55,18 @@ bool shiftSteps(edit::CommandBus&, TrackPattern, int bar, int detents);
 // the cells past it are kept (a longer length brings them back). False when nothing changed.
 bool setTrackLength(edit::CommandBus&, TrackPattern, int steps);
 // The number of steps cleared / quantized.
-int clearTriggers(edit::CommandBus&, TrackPattern, std::uint64_t steps);
-int quantizeOffsets(edit::CommandBus&, TrackPattern, std::uint64_t steps);
+int clearTriggers(edit::CommandBus&, TrackPattern, const core::StepMask& steps);
+int quantizeOffsets(edit::CommandBus&, TrackPattern, const core::StepMask& steps);
 
 // MOTION (motion/Commands.md): one step's lock of a slot, a slot's every lock, or every lock of the track (no slot)
 // in the pattern. The number of locks removed (0: no command).
 int clearLocks(edit::CommandBus&, TrackPattern, int slot, int step = -1);
 int clearAllLocks(edit::CommandBus&, TrackPattern);
 // Bit s = lock slot s holds a lock of the track on a step < length; steps: bit n = step n holds one.
-std::uint64_t lockedSlots(const model::Pattern&, int track, std::uint64_t* steps = nullptr) noexcept;
+std::uint64_t lockedSlots(const model::Pattern&, int track, core::StepMask* steps = nullptr) noexcept;
 
 // The pure rewrites the commands apply (tests, previews).
 void rotateTrack(model::Pattern&, int track, StepRange, int detents) noexcept;
-int clearSteps(model::Pattern&, int track, std::uint64_t steps);
-int zeroOffsets(model::Pattern&, int track, std::uint64_t steps);
+int clearSteps(model::Pattern&, int track, const core::StepMask& steps);
+int zeroOffsets(model::Pattern&, int track, const core::StepMask& steps);
 } // namespace domain

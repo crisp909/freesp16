@@ -207,7 +207,7 @@ void InputRouter::route(const hal::ControlEvent& e, double nowMs)
         if ((cap & kCaptureBars) != 0 && ! keyMode)
             shell_.forward(e, nowMs);
         else if (press)
-            steps_.barKey(barOf(c));
+            steps_.barKey(barOf(c), shift_);
         return;
     }
     switch (c)

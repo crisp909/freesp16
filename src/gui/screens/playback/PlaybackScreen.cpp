@@ -36,7 +36,7 @@ namespace
 namespace L = layout;
 using Kind = hal::ControlEvent::Kind;
 constexpr std::string_view kCursorIds[] = {"playback.start", "playback.loopStart", "playback.length"};
-constexpr int kMaxSlices = core::kStepsPerPattern; // SET SLICE: up to 64 slices (SLC-001)
+constexpr int kMaxSlices = core::kMaxSlices; // SET SLICE: up to 64 slices (SLC-001)
 constexpr float kV1FrameSpan = 16777215.0f;         // 2^24 − 1
 
 class PlaybackBody final : public Widget, public RailOwner, public StripOwner

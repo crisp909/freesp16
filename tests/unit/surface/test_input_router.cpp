@@ -374,6 +374,46 @@ TEST_CASE("SHIFT + PATTERN: pattern-length mode on the step and BAR keys (SCN-01
     CHECK(r.router.steps().mode() == surface::KeyMode::Off);
 }
 
+TEST_CASE("bar groups: SHIFT + BAR n chooses bars 1–4 / 5–8, in length mode and in step entry (freesp16)")
+{
+    Rig r;
+    r.press(sp16::Control::Shift);
+    r.tap(sp16::Control::Pattern);
+    r.tap(sp16::Control::Bar2); // SHIFT + BAR 2: group 2, no length change
+    r.release(sp16::Control::Shift);
+    CHECK(r.perf.patternLength(0, 0) == 16);
+    r.tap(sp16::Control::Bar4); // bar 8
+    CHECK(r.perf.patternLength(0, 0) == 128);
+    r.tap(sp16::Control::Pattern); // leave
+    r.press(sp16::Control::Shift);
+    r.tap(sp16::Control::Pattern); // length mode again: group 1
+    r.release(sp16::Control::Shift);
+    r.tap(sp16::Control::Bar1);
+    r.tap(sp16::Control::Step4); // bars 1 + 4 steps: the last bar's steps
+    CHECK(r.perf.patternLength(0, 0) == 4);
+    r.press(sp16::Control::Shift);
+    r.tap(sp16::Control::Bar2);
+    r.release(sp16::Control::Shift);
+    r.tap(sp16::Control::Bar2); // bar 6
+    CHECK(r.perf.patternLength(0, 0) == 96);
+    r.tap(sp16::Control::Pattern);
+    // Step entry: SHIFT + BAR 2 shows bar 5, BAR 3 then bar 7; a step key toggles there.
+    r.press(sp16::Control::Shift);
+    r.tap(sp16::Control::Bar2);
+    r.release(sp16::Control::Shift);
+    CHECK(r.router.steps().shownBar() == 5);
+    r.tap(sp16::Control::Bar3);
+    CHECK(r.router.steps().shownBar() == 5); // bar 7 is past the 6-bar pattern: unchanged
+    r.tap(sp16::Control::Bar2);
+    CHECK(r.router.steps().shownBar() == 6);
+    r.tap(sp16::Control::Step3);
+    CHECK(r.perf.stepTrig(0, 0, 0, 5 * 16 + 2) != 0);
+    r.press(sp16::Control::Shift);
+    r.tap(sp16::Control::Bar1);
+    r.release(sp16::Control::Shift);
+    CHECK(r.router.steps().shownBar() == 1);
+}
+
 TEST_CASE("length mode with a pad held sets that track's length, 1–64 (TRACK LENGTH)")
 {
     Rig r;

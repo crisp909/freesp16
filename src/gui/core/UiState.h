@@ -68,7 +68,7 @@ struct UiState
     bool playing = false, recArmed = false, dirty = false;
     bool shift = false; // SHIFT held: fine steps + FINE captions (UID-161)
     int stepHeld = 0;   // 1–16 while a step key is held (UID-166), 0 = none
-    int shownBar = 0;   // 0–3: the bar the step keys show, toggle and lock on (the BAR keys, SEQUENCE's BAR)
+    int shownBar = 0;   // 0–7: the bar the step keys show, toggle and lock on (the BAR keys, SEQUENCE's BAR)
     int stepEntry = 0;  // SEQUENCE's TRIGGER TYPE, what a step key enters: 0 FULL, 1 HALF, 2 PARAM (SEQ-011)
     // BYPASS mode (UI-221): lit by the context bar's BYPASS; while on, a tap or push on a bypassable module toggles
     // its bypass instead of focusing or opening it. Ends with a second BYPASS tap or when the screen changes.
@@ -99,7 +99,7 @@ struct UiState
     // The pattern step (1–64) the held step key locks: its step in the shown bar; 0 = none held.
     int heldPatternStep() const noexcept
     {
-        return stepHeld > 0 ? (shownBar & 3) * (core::kStepsPerPattern / 4) + stepHeld : 0;
+        return stepHeld > 0 ? (shownBar & (core::kMaxBars - 1)) * core::kStepsPerBar + stepHeld : 0;
     }
     const TrackSummary& selected() const noexcept { return tracks[static_cast<std::size_t>((selectedTrack - 1) & (core::kTracks - 1))]; }
     // engine::ParamChange scope of a track parameter of the selected track in the current scene.

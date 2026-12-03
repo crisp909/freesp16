@@ -152,7 +152,7 @@ TEST_CASE("scenes: step ranges wrap at the pattern length (EDT-005)")
     const auto original = bus.project();
     Clipboard clip;
     REQUIRE(clip.copySteps(bus.project(), 0, 0, 2, 4, 4)); // steps 5–8 of track 3: a trigger and a lock on step 5
-    CHECK_FALSE(clip.copySteps(bus.project(), 0, 0, 2, 62, 4)); // past the matrix
+    CHECK_FALSE(clip.copySteps(bus.project(), 0, 0, 2, core::kStepsPerPattern - 2, 4)); // past the matrix
     REQUIRE(run(bus, clip.pasteSteps(bus.project(), 0, 0, 5, 14))); // onto track 6 from step 15: wraps to 15, 16, 1, 2
     const auto& p = pattern(bus, 0, 0);
     CHECK(p.cells[5][14].trig == model::Trig::Full);

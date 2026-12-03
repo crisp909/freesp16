@@ -30,8 +30,8 @@ static_assert(static_cast<int>(PadMode::Scale) == static_cast<int>(engine::notes
               static_cast<int>(PadMode::Slice) == static_cast<int>(engine::notes::PadMode::Slice));
 
 constexpr std::string_view kRecordLabel = "RECORD"; // edit::CommandGroup's recording-pass label
-// The panel's range: 4 steps to 4 bars (manual A p.83, the correction of p.10: "a minimum of 4 steps", not 8; SCN-011).
-// Files hold 1–64.
+// The panel's range: 4 steps to 8 bars (manual A p.83, the correction of p.10: "a minimum of 4 steps", not 8; SCN-011;
+// freesp16: up to 8 bars, the stock's 4). Files hold 1–128.
 constexpr int kMinLength = 4, kMaxLength = core::kStepsPerPattern;
 
 int wrap(int v, int n) noexcept { return ((v % n) + n) % n; }
@@ -467,11 +467,37 @@ bool Performer::setPatternLength(int scene, int pattern, int steps)
     if (src.length == n)
         return false;
     auto copy = std::make_unique<model::Pattern>(src);
-    // Longer: the new bars repeat the pattern so far, as the panel's length mode does (SCN-011).
+    // Longer: a new bar that is empty repeats the pattern so far, steps and locks, as the panel's length mode does
+    // (SCN-011; 1 > 2 bars = bar 1 twice). A new bar still holding steps or locks (the pattern was shorter before)
+    // keeps them: a shorter pattern never loses the bars after its end.
     if (n > src.length && src.length > 0)
-        for (auto& cells : copy->cells)
-            for (int s = src.length; s < n; ++s)
-                cells[static_cast<std::size_t>(s)] = cells[static_cast<std::size_t>(s % src.length)];
+        for (int b0 = src.length; b0 < n;)
+        {
+            const int b1 = std::min(n, (b0 / core::kStepsPerBar + 1) * core::kStepsPerBar); // this bar's part
+            const auto inBar = [&](int s) { return s >= b0 && s < b1; };
+            bool empty = std::none_of(src.locks.begin(), src.locks.end(), [&](const model::StepLock& l) {
+                return inBar(l.step);
+            });
+            for (const auto& cells : src.cells)
+                for (int s = b0; s < b1 && empty; ++s)
+                    empty = cells[static_cast<std::size_t>(s)].empty();
+            if (empty)
+            {
+                for (auto& cells : copy->cells)
+                    for (int s = b0; s < b1; ++s)
+                        cells[static_cast<std::size_t>(s)] = cells[static_cast<std::size_t>(s % src.length)];
+                for (const auto& l : src.locks)
+                    for (int s = b0; s < b1; ++s)
+                        if (l.step == s % src.length)
+                        {
+                            auto moved = l;
+                            moved.step = static_cast<std::uint8_t>(s);
+                            copy->locks.push_back(moved);
+                        }
+                std::sort(copy->locks.begin(), copy->locks.end(), model::StepLock::before);
+            }
+            b0 = b1;
+        }
     copy->length = n;
     bus_.execute(edit::makeExchange("PATTERN LENGTH", edit::patternSlot(sceneOf(scene), patternOf(pattern)), std::move(copy)));
     return true;
@@ -588,12 +614,12 @@ int Performer::stepTrig(int scene, int pattern, int track, int step) const noexc
                                 .trig);
 }
 
-std::uint64_t Performer::lockedSteps(int scene, int pattern, int track) const noexcept
+core::StepMask Performer::lockedSteps(int scene, int pattern, int track) const noexcept
 {
-    std::uint64_t mask = 0;
+    core::StepMask mask;
     for (const auto& l : patternAt(bus_.project(), scene, pattern).locks)
         if (l.track == wrap(track, core::kTracks) && l.step < core::kStepsPerPattern)
-            mask |= std::uint64_t {1} << l.step;
+            mask.set(l.step);
     return mask;
 }
 

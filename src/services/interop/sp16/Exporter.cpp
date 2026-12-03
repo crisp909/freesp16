@@ -437,7 +437,7 @@ Var patternSteps(const model::Pattern& in, const model::Scene& scene, const ir::
         const bool midi = isMidi(track.type);
         const bool wasMidi = origScene ? irMidi(origScene->tracks[static_cast<std::size_t>(t)]) : midi;
         const auto rules = midi ? midiLockRules() : sampleLockRules();
-        for (int step = 0; step < core::kStepsPerPattern; ++step)
+        for (int step = 0; step < core::kStockSteps; ++step) // the stock holds 64 steps: bars 5–8 are not written
         {
             auto& rec = recs[recordIndex(step, t)];
             const auto& cell = in.cells[static_cast<std::size_t>(t)][static_cast<std::size_t>(step)];
@@ -532,6 +532,8 @@ Var patternSteps(const model::Pattern& in, const model::Scene& scene, const ir::
     }
     for (const auto& lk : in.locks)
     {
+        if (lk.step >= core::kStockSteps) // bars 5–8: not in the stock's steps
+            continue;
         const bool midi = isMidi(scene.tracks[lk.track].type);
         if (! covered(midi ? midiLockRules() : sampleLockRules(), lk.slot))
             ++tally.noSlot[{midi, static_cast<int>(lk.slot)}];
@@ -637,7 +639,7 @@ ir::Project toIr(Ctx& c, const model::Project& p, const ir::Project& orig, int o
                                              : nullptr;
             if (! ip)
                 ip.emplace();
-            ip->length = pat.length;
+            ip->length = std::min(pat.length, core::kStockSteps); // the stock plays up to 64 steps
             ip->mutes = flags(pat.trackMutes, origPat ? origPat->mutes : ir::V {});
             ip->solos = flags(pat.trackSolos, origPat ? origPat->solos : ir::V {});
             ip->steps = patternSteps(pat, sc, origScene, origPat, origVersion, tally);

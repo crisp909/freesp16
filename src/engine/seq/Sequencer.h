@@ -116,7 +116,7 @@ public:
     {
         return gate_[static_cast<std::size_t>(scene & kSceneMask)][static_cast<std::size_t>(track & kTrackMask)];
     }
-    std::uint64_t recordedThisPass(int track) const noexcept
+    core::StepMask recordedThisPass(int track) const noexcept
     {
         const auto t = static_cast<std::size_t>(track & kTrackMask);
         return suppress_[t] | suppressNext_[t];
@@ -177,7 +177,7 @@ private:
     std::uint16_t erase_ = 0;
     // "Recorded this pass": bit s = step s of the track must not sound again — for grid pass supBase_ (suppress_) and
     // the one after it (suppressNext_: a hit quantised onto the next pass's step 1).
-    std::array<std::uint64_t, kTracks> suppress_ {}, suppressNext_ {};
+    std::array<core::StepMask, kTracks> suppress_ {}, suppressNext_ {};
     long long supBase_ = 0;
 
     // The block being processed (collect → onLiveHit, same block).

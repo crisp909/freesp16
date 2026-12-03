@@ -231,6 +231,35 @@ TEST_CASE("step entry sets and clears a trigger; PATTERN + pad clears a track's 
     CHECK(r.perf.patternLength(0, 0) == 6);
 }
 
+TEST_CASE("PATTERN LENGTH up to 8 bars: empty new bars repeat the pattern with its locks, kept bars come back")
+{
+    Rig r;
+    CHECK(r.perf.setStepTrigger(0, 0, 3, 5, true));
+    auto& bus = r.bus;
+    {
+        model::Pattern p = bus.project().scenes[0].patterns[0];
+        p.setLock({5, 3, model::LockSlot::Volume, 0.5, model::LockChange::Revert});
+        bus.execute(edit::makeExchange("LOCK", edit::patternSlot(core::SceneIndex {0}, core::PatternIndex {0}),
+                                       std::make_unique<model::Pattern>(p)));
+    }
+    CHECK(r.perf.setPatternLength(0, 0, core::kStepsPerPattern)); // 1 > 8 bars
+    CHECK(r.perf.patternLength(0, 0) == 128);
+    const auto& pat = [&]() -> const model::Pattern& { return bus.project().scenes[0].patterns[0]; };
+    for (int bar = 0; bar < core::kMaxBars; ++bar)
+    {
+        CHECK(r.perf.stepTrig(0, 0, 3, bar * 16 + 5) != 0);
+        CHECK(pat().lock(bar * 16 + 5, 3, model::LockSlot::Volume) != nullptr);
+    }
+    CHECK(r.perf.setStepTrigger(0, 0, 3, 100, true)); // bar 7 gets its own step
+    CHECK(r.perf.setPatternLength(0, 0, 32));         // shorter: bars 3–8 kept, not played
+    CHECK(r.perf.stepTrig(0, 0, 3, 100) != 0);
+    CHECK(r.perf.setStepTrigger(0, 0, 3, 21, false)); // bar 2's copy cleared
+    CHECK(r.perf.setPatternLength(0, 0, 128));        // longer again: the bars that hold steps come back as they were
+    CHECK(r.perf.stepTrig(0, 0, 3, 100) != 0);
+    CHECK(r.perf.stepTrig(0, 0, 3, 37) != 0); // bar 3 kept its copy of bar 1, not bar 2's empty one
+    CHECK(r.perf.stepTrig(0, 0, 3, 21) == 0);
+}
+
 TEST_CASE("scene / pattern requests are pending until the engine switched; the current one cancels (SCN-020/021)")
 {
     Rig r;

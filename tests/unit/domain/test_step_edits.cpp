@@ -31,7 +31,8 @@ TEST_CASE("domain: shift ranges follow SHIFT AREA and the pattern length (SEQ-03
     CHECK(domain::shiftRange(40, 1).first == 16);
     CHECK(domain::shiftRange(40, 2).count == 8);
     CHECK(domain::shiftRange(16, 2).count == 0);
-    CHECK(domain::barSteps(1, 0x3) == (std::uint64_t {0x3} << 16));
+    CHECK(domain::barSteps(1, 0x3) == (core::StepMask(0x3) << 16));
+    CHECK(domain::barSteps(7, 0x8000).test(127)); // the 8th bar's last step
 }
 
 TEST_CASE("domain: SHIFT rotates the track's cells and locks, detents coalesce, undo is exact", "[domain]")
@@ -108,11 +109,11 @@ TEST_CASE("domain: MOTION clears a step's lock, a lane, or every lane of the tra
     pat(bus).setLock({9, 6, model::LockSlot::Volume, 3.0, {}}); // another track
     const auto before = pat(bus);
 
-    std::uint64_t steps = 0;
+    core::StepMask steps;
     const auto lanes = domain::lockedSlots(pat(bus), 5, &steps);
     CHECK(lanes == ((std::uint64_t {1} << static_cast<int>(model::LockSlot::Volume))
                     | (std::uint64_t {1} << static_cast<int>(model::LockSlot::Offset))));
-    CHECK(steps == ((std::uint64_t {1} << 3) | (std::uint64_t {1} << 9)));
+    CHECK(steps == core::StepMask((1u << 3) | (1u << 9)));
 
     const int volume = static_cast<int>(model::LockSlot::Volume);
     CHECK(domain::clearLocks(bus, kAt, volume, 3) == 1);
@@ -128,7 +129,7 @@ TEST_CASE("domain: MOTION clears a step's lock, a lane, or every lane of the tra
     CHECK(bus.project().scenes[1].patterns[2] == before);
 }
 
-TEST_CASE("TRACK LENGTH: 1–64 per track, the pattern's length follows the pattern, undoable, non-destructive")
+TEST_CASE("TRACK LENGTH: 1–128 per track, the pattern's length follows the pattern, undoable, non-destructive")
 {
     edit::CommandBus bus;
     const domain::TrackPattern at {0, 0, 4};
@@ -141,8 +142,8 @@ TEST_CASE("TRACK LENGTH: 1–64 per track, the pattern's length follows the patt
     CHECK(bus.project().scenes[0].patterns[0].cells[4][10].trig == model::Trig::Full); // kept past the length
     CHECK(domain::setTrackLength(bus, at, 16)); // the pattern's 16: follows the pattern
     CHECK(bus.project().scenes[0].patterns[0].trackLength[4] == 0);
-    CHECK(domain::setTrackLength(bus, at, 70));
-    CHECK(bus.project().scenes[0].patterns[0].trackSteps(4) == 64);
+    CHECK(domain::setTrackLength(bus, at, 200)); // lint-ok: past the longest
+    CHECK(bus.project().scenes[0].patterns[0].trackSteps(4) == core::kStepsPerPattern);
     CHECK(bus.undo()); // a run of TRACK LENGTH edits (the rotary's detents) is one undo step
     CHECK(bus.project().scenes[0].patterns[0].trackLength[4] == 0);
     CHECK(bus.project().scenes[0].patterns[0].trackSteps(4) == 16);

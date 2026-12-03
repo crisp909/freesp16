@@ -19,7 +19,7 @@
 namespace gui
 {
 // One bar: the 16 step keys show a quarter of the longest pattern.
-inline constexpr int kStepsPerBar = core::kStepsPerPattern / 4;
+inline constexpr int kStepsPerBar = core::kStepsPerBar;
 
 enum class StepKind : std::uint8_t
 {
@@ -41,7 +41,7 @@ struct StepCellView
 
 struct StepGridModel
 {
-    int track = 1, bar = 1, length = 16; // bar 1–4 shown; the track's length in steps (TRACK LENGTH)
+    int track = 1, bar = 1, length = 16; // bar 1–8 shown; the track's length in steps (TRACK LENGTH)
     std::array<StepCellView, kStepsPerBar> cells{};
     std::uint16_t targets = 0;  // bit n−1: step n is a target (UID-755)
     std::uint16_t flashing = 0; // bit n−1: step n's ruler mark is boxed this frame (targets at 2 Hz)

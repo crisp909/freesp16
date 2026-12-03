@@ -39,7 +39,7 @@ namespace L = layout;
 using Kind = hal::ControlEvent::Kind;
 
 constexpr RectF kPlot {232, L::editorY, 944, L::editorH};
-constexpr int kMaxSlices = core::kStepsPerPattern; // up to 64 slices (SLC-001)
+constexpr int kMaxSlices = core::kMaxSlices; // up to 64 slices (SLC-001)
 constexpr int kPadsPerArea = core::kPads;          // an AREA is the 16 slices the pads play
 constexpr std::int64_t kCoarseDetents = 128;       // PLY-002: a POSITION detent = frames / 128
 constexpr float kMaxExactFrames = 16777215.0f;     // 2^24 − 1 (v1's slice.start / slice.end span)

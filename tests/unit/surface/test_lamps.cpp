@@ -344,3 +344,27 @@ TEST_CASE("apply stages every lamp control on the panel and commits once")
     CHECK(panel.lamps.count(sp16::Control::Knob1) == 0); // no lamp
     CHECK(panel.lamps.count(sp16::Control::BarPosition2) == 1);
 }
+
+TEST_CASE("bar lamps: the position lamp blinks twice per beat while bars 5-8 play (freesp16)")
+{
+    const auto pos = [](int shownBar, int playingBar, bool playing, double phase) {
+        LampFrame f;
+        barLamps(8, shownBar, playingBar, playing, phase, f);
+        return f[sp16::Control::BarPosition2].mode;
+    };
+    // Bars 1–4 playing: on for the first half of the beat, whichever group is shown.
+    CHECK(pos(2, 2, true, 0.3) == LampMode::On);
+    CHECK(pos(2, 2, true, 0.6) == LampMode::Off);
+    CHECK(pos(6, 2, true, 0.6) == LampMode::Off);
+    // Bars 5–8 playing: twice per beat, whichever group is shown.
+    for (const int shown : {2, 6})
+    {
+        CHECK(pos(shown, 6, true, 0.1) == LampMode::On);
+        CHECK(pos(shown, 6, true, 0.3) == LampMode::Off);
+        CHECK(pos(shown, 6, true, 0.6) == LampMode::On);
+        CHECK(pos(shown, 6, true, 0.8) == LampMode::Off);
+    }
+    // Stopped: off, bars 5–8 shown or not.
+    CHECK(pos(2, 0, false, 0) == LampMode::Off);
+    CHECK(pos(6, 0, false, 0) == LampMode::Off);
+}

@@ -226,32 +226,43 @@ void slotStepLamps(std::span<const SlotState, 16> slots, std::span<const std::ui
     }
 }
 
-void lengthModeLamps(int bars, LampFrame& f) noexcept
+namespace
+{
+std::uint32_t groupColour(int group) noexcept { return group == 0 ? lampcolour::blue : lampcolour::magenta; }
+} // namespace
+
+void lengthModeLamps(int bars, int group, LampFrame& f) noexcept
 {
     for (int i = 1; i <= core::kPads; ++i)
         f[sp16::step(i)] = on(lampcolour::white);
-    for (int i = 0; i < 4; ++i)
-        f[kBarKeys[i]] = lit(i < bars, lampcolour::blue);
+    for (int i = 0; i < core::kBarGroupBars; ++i)
+        f[kBarKeys[i]] = lit(group * core::kBarGroupBars + i < bars, groupColour(group));
 }
 
-void trackLengthLamps(int steps, std::uint32_t rgb, LampFrame& f) noexcept
+void trackLengthLamps(int steps, std::uint32_t rgb, int group, LampFrame& f) noexcept
 {
     const int n = std::clamp(steps, 1, core::kStepsPerPattern);
     const int bars = (n + core::kPads - 1) / core::kPads, last = n - (bars - 1) * core::kPads;
     for (int i = 1; i <= core::kPads; ++i)
         f[sp16::step(i)] = i <= last ? on(rgb) : dim(lampcolour::white);
-    for (int i = 0; i < 4; ++i)
-        f[kBarKeys[i]] = lit(i < bars, lampcolour::blue);
+    for (int i = 0; i < core::kBarGroupBars; ++i)
+        f[kBarKeys[i]] = lit(group * core::kBarGroupBars + i < bars, groupColour(group));
 }
 
 void barLamps(int lengthBars, int shownBar, int playingBar, bool playing, double beatPhase, LampFrame& f) noexcept
 {
-    for (int i = 0; i < 4; ++i)
+    const int group = (std::max(shownBar, 1) - 1) / core::kBarGroupBars;
+    const auto colour = group == 0 ? lampcolour::white : lampcolour::magenta;
+    const int playingGroup = (std::max(playingBar, 1) - 1) / core::kBarGroupBars;
+    for (int i = 0; i < core::kBarGroupBars; ++i)
     {
-        const int bar = i + 1;
-        const LampState key = bar == shownBar ? on(lampcolour::white) : dim(lampcolour::white);
+        const int bar = group * core::kBarGroupBars + i + 1;
+        const LampState key = bar == shownBar ? on(colour) : dim(colour);
         f[kBarKeys[i]] = bar > lengthBars ? LampState {} : key;
-        f[kBarPosition[i]] = lit(playing && bar == playingBar && beatPhase < 0.5, lampcolour::green);
+        const bool here = playing && playingBar > 0 && (playingBar - 1) % core::kBarGroupBars == i;
+        // Bars 5–8 playing: the position lamp blinks twice per beat (once for bars 1–4), so they read at a glance.
+        const double phase = playingGroup == 0 ? beatPhase : std::fmod(beatPhase * 2.0, 1.0);
+        f[kBarPosition[i]] = lit(here && phase < 0.5, playingGroup == group ? lampcolour::green : lampcolour::amber);
     }
 }
 } // namespace surface

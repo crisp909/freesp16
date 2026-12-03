@@ -179,7 +179,7 @@ TEST_CASE("seq.record: STEP quantise stores the nearest step; a hit before its s
     CHECK(rec[0].offset24 == 0);
     CHECK(rec[0].value == 90);
     CHECK_FALSE(rec[0].pitched);
-    CHECK((r.seq.recordedThisPass(0) >> 4 & 1u) == 1u);
+    CHECK(r.seq.recordedThisPass(0).test(4));
     // The message thread writes the step; the new pattern object arrives before step 5 plays: it does not sound now.
     r.setPattern(0, 0, pattern(16, 0, {4})); // lint-ok: steps
     r.runUntilPpq(1.5);
@@ -378,7 +378,7 @@ TEST_CASE("seq.gate: a full Off heap sends its earliest Off early; every On stil
 TEST_CASE("seq.pattern: buildPattern compiles the model pattern", "[seq]")
 {
     model::Pattern p;
-    p.length = 200;
+    p.length = 200; // lint-ok: past the longest
     p.trackMutes[3] = true;
     p.trackSolos[0] = p.trackSolos[15] = true; // lint-ok: track 16
     p.cells[2][5].trig = model::Trig::Half;
@@ -392,7 +392,7 @@ TEST_CASE("seq.pattern: buildPattern compiles the model pattern", "[seq]")
     p.setLock({.step = 7, .track = 2, .slot = model::LockSlot::Volume, .value = 90.0, .change = model::LockChange::Hold});
     p.setLock({.step = 9, .track = 1, .slot = model::LockSlot::Pitch, .value = -3.0});
     const auto* d = engine::seq::buildPattern(p);
-    CHECK(d->length == 64);
+    CHECK(d->length == core::kStepsPerPattern);
     CHECK(d->trackMutes == 0x0008);
     CHECK(d->trackSolos == 0x8001);
     CHECK(d->triggerMask[2] == ((1ull << 5) | (1ull << 6) | (1ull << 7)));
@@ -548,6 +548,20 @@ TEST_CASE("seq.trackLength: a 5-step track's steps come round in order; ERASE an
     CHECK(rec[0].step == 4);
 }
 
+TEST_CASE("seq: an 8-bar pattern plays its steps 65–128 and wraps after 128 (freesp16)", "[seq]")
+{
+    Rig r;
+    auto p = pattern(core::kStepsPerPattern, 0, {0, 99, 127});
+    r.setPattern(0, 0, p);
+    r.clock.play();
+    r.runUntilPpq(32.01); // a pass is 32 quarters
+    const auto ons = r.of(NoteKind::On, 0);
+    REQUIRE(ons.size() == 4);
+    CHECK(ons[1].frame == frameOf(99 * 0.25));
+    CHECK(ons[2].frame == frameOf(127 * 0.25));
+    CHECK(ons[3].frame == frameOf(32.0)); // step 1 of the next pass
+}
+
 TEST_CASE("seq.trackLength: buildPattern keeps the cells and passes a track's own length", "[seq]")
 {
     model::Pattern p;
@@ -559,8 +573,8 @@ TEST_CASE("seq.trackLength: buildPattern keeps the cells and passes a track's ow
     CHECK(d->trackLength[2] == 5);
     CHECK(d->trackLength[3] == 16);
     CHECK(d->trackLength[0] == 0);
-    CHECK((d->triggerMask[2] >> 1 & 1u) == 1u);
-    CHECK((d->triggerMask[2] >> 6 & 1u) == 0u); // not unrolled: the sequencer picks the step
+    CHECK(d->triggerMask[2].test(1));
+    CHECK_FALSE(d->triggerMask[2].test(6)); // not unrolled: the sequencer picks the step
     engine::seq::destroyPattern(d);
     CHECK(p.trackSteps(2) == 5);
     CHECK(p.trackSteps(0) == 16);

@@ -7,10 +7,11 @@ namespace gui
 namespace
 {
 namespace tk = ::gui::tokens;
-constexpr const char* kBeatLabels[4][4] = {{"1.1", "1.2", "1.3", "1.4"},
-                                           {"2.1", "2.2", "2.3", "2.4"},
-                                           {"3.1", "3.2", "3.3", "3.4"},
-                                           {"4.1", "4.2", "4.3", "4.4"}};
+constexpr const char* kBeatLabels[8][4] = {{"1.1", "1.2", "1.3", "1.4"}, {"2.1", "2.2", "2.3", "2.4"},
+                                           {"3.1", "3.2", "3.3", "3.4"}, {"4.1", "4.2", "4.3", "4.4"},
+                                           {"5.1", "5.2", "5.3", "5.4"}, {"6.1", "6.2", "6.3", "6.4"},
+                                           {"7.1", "7.2", "7.3", "7.4"}, {"8.1", "8.2", "8.3", "8.4"}};
+static_assert(std::size(kBeatLabels) == core::kMaxBars);
 } // namespace
 
 void StepRuler::draw(DrawList& dl, const UiContext& ctx, const StepGridModel& m)
@@ -65,7 +66,7 @@ void StepRuler::draw(DrawList& dl, const UiContext& ctx, const StepGridModel& m)
         dl.fill(
             {kX0 + StepGrid::kPitch * (static_cast<float>(m.playStep - 1) + m.playFraction) - 1, kTop, 2, kBase - kTop},
             p.playhead);
-    const auto& labels = kBeatLabels[std::clamp(m.bar, 1, 4) - 1];
+    const auto& labels = kBeatLabels[std::clamp(m.bar, 1, core::kMaxBars) - 1];
     for (int k = 0; k < 4; ++k)
         dl.text(kX0 + StepGrid::kPitch * 4 * static_cast<float>(k), kBase + 26, Align::Left, TextStyleId::Caption, p.text3,
                 labels[k]);

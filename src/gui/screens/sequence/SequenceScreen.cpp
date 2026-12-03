@@ -50,9 +50,10 @@ constexpr RectF kTriggerType {16, kRowY, 352, 88}, kLength {384, kRowY, 104, 88}
     kClear {1008, kRowY, 120, 88}, kQuantize {1144, kRowY, 120, 88};
 enum Control { kType, kLen, kBarRow, kClearBtn, kQuantizeBtn, kControls };
 constexpr std::string_view kTypes[] = {"FULL", "HALF", "PARAM"};
-constexpr std::string_view kBars[] = {"BAR1", "BAR2", "BAR3", "BAR4"};
+constexpr std::string_view kBars[] = {"1", "2", "3", "4", "5", "6", "7", "8"}; // under the BAR caption
+static_assert(std::size(kBars) == core::kMaxBars);
 constexpr std::string_view kColumnIds[3] = {"seq.offset", "seq.retriggerCount", "seq.retriggerSpeed"};
-constexpr int kTargetColumns = 3, kColShift = 3, kBarsMax = core::kStepsPerPattern / kStepsPerBar;
+constexpr int kTargetColumns = 3, kColShift = 3, kBarsMax = core::kMaxBars;
 constexpr double kLongPressMs = 500;
 constexpr std::uint16_t kBarMask = 0xFFFFu; // lint-ok: one bar's step bits
 
@@ -102,7 +103,7 @@ public:
                      {"LENGTH", editing_ ? ButtonStyle::Primary : ButtonStyle::Plain, false, pressed_ == kLen,
                       focus_ == kLen, len});
         const int bars = barCount();
-        SegmentedModel shown {kBars, bar() - 1, static_cast<std::uint32_t>(0xF & ~((1u << bars) - 1)), "BAR", 0,
+        SegmentedModel shown {kBars, bar() - 1, static_cast<std::uint32_t>(0xFFu & ~((1u << bars) - 1)), "BAR", 0,
                               focus_ == kBarRow};
         Segmented::draw(dl, ctx, kBar, shown);
         Button::draw(dl, ctx, kClear,
@@ -111,7 +112,7 @@ public:
                      {"QUANTIZE", ButtonStyle::Plain, false, pressed_ == kQuantizeBtn, focus_ == kQuantizeBtn});
     }
 
-    bool dirty(double) const override { return targets_ != 0 || (host_ != nullptr && host_->state().playing); }
+    bool dirty(double) const override { return targets_.any() || (host_ != nullptr && host_->state().playing); }
 
     bool handle(const hal::ControlEvent& e, UiContext& ctx) override
     {
@@ -124,7 +125,10 @@ public:
         }
         if (e.kind == Kind::Press && e.control >= sp16::Control::Bar1 && e.control <= sp16::Control::Bar4)
         {
-            selectBar(static_cast<int>(e.control) - static_cast<int>(sp16::Control::Bar1) + 1);
+            // Bar groups (freesp16): SHIFT + BAR n = group n's first bar, BAR n = bar n of the shown bar's group.
+            const int key = static_cast<int>(e.control) - static_cast<int>(sp16::Control::Bar1) + 1;
+            const int group = host_->state().shift ? key - 1 : (bar() - 1) / core::kBarGroupBars;
+            selectBar(group * core::kBarGroupBars + (host_->state().shift ? 1 : key));
             return true;
         }
         if (e.control == sp16::Control::Selector && e.kind == Kind::Turn)
@@ -152,13 +156,13 @@ public:
     }
     void stripColumn(int column, ParamColumnModel& c) const override
     {
-        if (column >= kTargetColumns || targets_ == 0 || host_ == nullptr || host_->state().stepHeld > 0)
+        if (column >= kTargetColumns || targets_.none() || host_ == nullptr || host_->state().stepHeld > 0)
             return;
         float first = 0;
         bool mixed = false;
         int n = 0;
         for (int i = 0; i < core::kStepsPerPattern; ++i)
-            if ((targets_ >> i & 1u) != 0)
+            if (targets_.test(static_cast<std::size_t>(i)))
             {
                 const float v = targetValue(column, i);
                 if (n++ == 0)
@@ -191,7 +195,7 @@ public:
             host_->command({"seq.shift", track, all ? -1 : bar() - 1, detents});
             return true;
         }
-        if (column >= kTargetColumns || targets_ == 0)
+        if (column >= kTargetColumns || targets_.none())
             return false; // no target: the shell edits the track value
         // The targets' new values: OFF SET relative to each target's own, counts and speeds stepped from the first.
         const std::string_view key = kColumnIds[static_cast<std::size_t>(column)];
@@ -199,7 +203,7 @@ public:
         float first = 0;
         bool seen = false;
         for (int i = 0; i < core::kStepsPerPattern; ++i)
-            if ((targets_ >> i & 1u) != 0)
+            if (targets_.test(static_cast<std::size_t>(i)))
             {
                 const float own = targetValue(column, i);
                 if (! seen)
@@ -244,7 +248,7 @@ private:
         m.muted = st.tracks[static_cast<std::size_t>((t - 1) & (core::kTracks - 1))].muted;
         for (int n = 0; n < kStepsPerBar; ++n)
             m.cells[static_cast<std::size_t>(n)] = v.cells[static_cast<std::size_t>(firstStep() + n)];
-        m.targets = static_cast<std::uint16_t>(targets_ >> firstStep() & kBarMask);
+        m.targets = core::barBits(targets_, firstStep());
         const bool phase = std::fmod(nowMs, 500.0) < 250.0; // target marks flash at 2 Hz (UID-755)
         m.flashing = phase ? m.targets : 0;
         m.heldStep = st.stepHeld;
@@ -296,7 +300,7 @@ private:
     {
         return host_->values().lockOf(kColumnIds[static_cast<std::size_t>(k)], host_->state().trackScope(), firstStep() + n, v);
     }
-    void toggleTarget(int n) { targets_ ^= std::uint64_t {1} << (firstStep() + n - 1); }
+    void toggleTarget(int n) { targets_.flip(static_cast<std::size_t>(firstStep() + n - 1)); }
     void selectBar(int b)
     {
         if (b >= 1 && b <= barCount())
@@ -346,7 +350,7 @@ private:
     // The steps an action works on: the shown bar's targets, else every step of the bar (bit n = step n + 1).
     std::uint16_t barSteps() const noexcept
     {
-        const auto shown = static_cast<std::uint16_t>(targets_ >> firstStep() & kBarMask);
+        const auto shown = core::barBits(targets_, firstStep());
         return shown != 0 ? shown : kBarMask;
     }
 
@@ -452,7 +456,7 @@ private:
 
     ScreenHost* host_;
     mutable StepGridModel model_ {};
-    std::uint64_t targets_ = 0; // bit s = pattern step s (0-based) is a target
+    core::StepMask targets_; // bit s = pattern step s (0-based) is a target (8 bars: 128 bits)
     int focus_ = kType;         // TRIGGER TYPE has the focus on entry (mockup)
     bool editing_ = false;      // LENGTH takes the rotary's turns
     int pressed_ = -1;

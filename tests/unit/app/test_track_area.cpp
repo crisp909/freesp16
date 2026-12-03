@@ -427,7 +427,7 @@ TEST_CASE("track area: MOTION lists the track's lanes and clears them", "[app][t
     const auto* v = a.view<gui::screens::MotionView>("motion");
     REQUIRE(v != nullptr);
     CHECK(v->lanes == ((std::uint64_t {1} << volume) | (std::uint64_t {1} << pan)));
-    CHECK(v->stepsMask == ((std::uint64_t {1} << 1) | (std::uint64_t {1} << 4)));
+    CHECK(v->stepsMask == core::StepMask((1u << 1) | (1u << 4)));
     bool hasVolume = false;
     for (const auto& s : v->slots)
         hasVolume = hasVolume || (s.slot == volume && ! s.key.empty());
