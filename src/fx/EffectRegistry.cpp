@@ -23,6 +23,7 @@ EffectRegistry& EffectRegistry::builtin()
         r.add(effects::kNoneEffect);
         r.add(effects::kParametricEqEffect);
         r.add(effects::kPhaserEffect);
+        r.add(effects::kPingPongEffect);
         r.add(effects::kPluginEffect);
         r.add(effects::kResonatorEffect);
         r.add(effects::kReverbEffect);

@@ -72,6 +72,7 @@ const char* ownEffectName(model::EffectType t) noexcept
         case model::EffectType::TransientShaper: return "TRANSIENT SHAPER";
         case model::EffectType::FreqShifter: return "FREQ SHIFTER";
         case model::EffectType::Resonator: return "RESONATOR";
+        case model::EffectType::PingPong: return "PING PONG DELAY";
         default: return nullptr;
     }
 }

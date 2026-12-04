@@ -214,6 +214,8 @@ void mapEffect(Ctx& c, const ir::Effect& in, model::EffectSlot& out, const std::
     c.named(in.type, out.type, kEffects, {"FxType_", "EffectType_"}, path + ".effectType", Ob);
     if (in.type && out.type == EffectType::VintagePitch)
         c.approx(path + ".effectType", "string \"" + *in.type + "\"", "VINTAGE PITCH", "freesp16's own effect", As);
+    if (in.type && out.type == EffectType::PingPong)
+        c.approx(path + ".effectType", "string \"" + *in.type + "\"", "PING PONG DELAY", "freesp16's own effect", As);
     if (in.params)
     {
         const auto& a = in.params->a;

@@ -42,6 +42,8 @@ struct VisualModel
     // window (sixteenths of a bar while synced, 0 = none), SPREAD 0–1 (bus: L/R taps alternate up/down)
     float tapFraction = 0.125f, feedback = 0.45f, spread = 0;
     int beatLines = 0;
+    // pingPongTaps (PING PONG): the delayTaps drawing with every repeat on the other side (L up, R down)
+    bool pingPong = false;
 
     // decayCurve: PRE DELAY and TIME as fractions of the zone, DAMPING 0–1 (dims the tail)
     float preDelayFraction = 0.02f, lengthFraction = 0.75f, damping = 0.3f;
@@ -113,6 +115,7 @@ std::unique_ptr<FxVisual> makeLfoCurve(RectF);
 std::unique_ptr<FxVisual> makeEqCurve(RectF);
 std::unique_ptr<FxVisual> makeFilterCurve(RectF);
 std::unique_ptr<FxVisual> makeDelayTaps(RectF);
+std::unique_ptr<FxVisual> makePingPongTaps(RectF);
 std::unique_ptr<FxVisual> makeDecayCurve(RectF);
 std::unique_ptr<FxVisual> makeMeters(RectF);
 std::unique_ptr<FxVisual> makeDuckEnvelope(RectF);

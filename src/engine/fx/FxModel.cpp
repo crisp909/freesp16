@@ -63,6 +63,7 @@ std::string_view effectIdOf(EffectType t) noexcept
         case EffectType::TransientShaper: return "transient";
         case EffectType::FreqShifter: return "freqshift";
         case EffectType::Resonator: return "resonator";
+        case EffectType::PingPong: return "pingpong";
         case EffectType::Off: break;
     }
     return {};

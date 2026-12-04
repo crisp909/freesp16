@@ -34,8 +34,9 @@ enum class EffectType : std::uint8_t
     TransientShaper,
     FreqShifter,
     Resonator,
+    PingPong,        // ours (a variation of the stock DELAY): the Ping Pong Delay
 };
-inline constexpr EffectType kLastEffectType = EffectType::Resonator; // stored by number: append only
+inline constexpr EffectType kLastEffectType = EffectType::PingPong; // stored by number: append only
 enum class LfoShape : std::uint8_t { Sine, Triangle, SawUp, SawDown, Square, Random, Pulse25, Pulse12 };
 enum class LfoTriggerMode : std::uint8_t { Free, Retrigger, OneShot };
 enum class LfoTriggerOn : std::uint8_t { Pad, Step, Both };

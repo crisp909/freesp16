@@ -81,7 +81,7 @@ extern const EffectParamSet kNoneParamSet, kGainTestParamSet, kChorusParamSet, k
     kFilterParamSet, kDelayParamSet, kDelayBusParamSet, kReverbParamSet, kLofiParamSet, kDistortionParamSet,
     kCompressorBusParamSet, kCompressorInsertParamSet, kDuckerParamSet, kPhaserParamSet, kVpitchParamSet,
     kPluginParamSet, kLimiterParamSet, kImagerParamSet, kTransientParamSet, kFreqShifterParamSet,
-    kResonatorParamSet;
+    kResonatorParamSet, kPingpongParamSet;
 
 // Every effect's knob sets, in the order above.
 std::span<const EffectParamSet* const> effectParamSets() noexcept;

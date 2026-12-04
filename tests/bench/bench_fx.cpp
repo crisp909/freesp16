@@ -84,6 +84,7 @@ double effectBudget(std::string_view id)
         {"ducker", 4000},   {"delayBus", 9000},      {"flanger", 10000}, {"filter", 9000},     {"phaser", 14000},
         {"eq2", 9000},      {"distortion", 14000},   {"reverb", 19000}, {"compressor", 8000}, {"gainTest", 1500},
         {"limiter", 8000},  {"imager", 6000},        {"transient", 6000}, {"freqshift", 8000}, {"resonator", 10000},
+        {"pingpong", 6000},
     };
     for (const auto& r : kRows)
         if (r.id == id)

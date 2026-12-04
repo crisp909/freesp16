@@ -26,6 +26,7 @@ std::string_view titleOf(std::string_view family) noexcept
         {"distortion", "DISTORTION"}, {"compressor", "COMPRESSOR"}, {"ducker", "DUCKER"}, {"vpitch", "VINTAGE PITCH"},
         {"limiter", "LIMITER"},       {"imager", "IMAGER"},         {"transient", "TRANSIENT"},
         {"freqshift", "FREQ SHIFT"},  {"resonator", "RESONATOR"},
+        {"pingpong", "PING PONG DELAY"},
     };
     for (const auto& t : titles)
         if (t.family == family)
